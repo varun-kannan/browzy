@@ -12,17 +12,36 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Browzy",
-        "width": 440,
-        "height": 520,
+        "width": 1120,
+        "height": 728,
+        "minWidth": 860,
+        "minHeight": 600,
         "visible": false,
         "center": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      },
+      {
+        "label": "picker",
+        "title": "Browzy picker",
+        "width": 560,
+        "height": 520,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
         "visibleOnAllWorkspaces": true
       }
     ],
     "security": {
       "csp": null
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

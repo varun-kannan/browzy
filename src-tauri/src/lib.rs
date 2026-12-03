@@ -1,14 +1,16 @@
 mod browsers;
 mod dia;
+mod icons;
 mod launch;
 mod link;
+mod place;
 mod rules;
 
 use browsers::Installed;
 use rules::{Config, Rule, Target};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, State, WebviewWindow, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 /// The link waiting for a choice. The window may not be loaded yet when a
@@ -38,15 +40,44 @@ fn find_browser(app: &AppHandle, id: &str) -> Result<Installed, String> {
         .ok_or_else(|| format!("browser \"{id}\" is not installed"))
 }
 
-fn show_window(app: &AppHandle) {
+fn show_home(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.set_focus();
     }
 }
 
-fn hide_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
+fn place_at_cursor(app: &AppHandle, window: &WebviewWindow) {
+    let Ok(cursor) = app.cursor_position() else {
+        let _ = window.center();
+        return;
+    };
+    let monitor = app.monitor_from_point(cursor.x, cursor.y).ok().flatten();
+    let scale = monitor.as_ref().map_or(1.0, |m| m.scale_factor());
+    let area = monitor.as_ref().map(|m| {
+        let work = m.work_area();
+        let (left, top) = (f64::from(work.position.x), f64::from(work.position.y));
+        place::Area {
+            left,
+            top,
+            right: left + f64::from(work.size.width),
+            bottom: top + f64::from(work.size.height),
+        }
+    });
+    let (x, y) = place::picker_origin((cursor.x, cursor.y), scale, area.as_ref());
+    let _ = window.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+}
+
+fn show_picker(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("picker") {
+        place_at_cursor(app, &window);
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn hide_picker(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("picker") {
         let _ = window.hide();
     }
 }
@@ -66,8 +97,8 @@ fn handle_link(app: &AppHandle, raw: &str) {
         }
     }
     set_pending(app, Some(url.to_string()));
-    let _ = app.emit("pick", url.as_str());
-    show_window(app);
+    let _ = app.emit_to("picker", "pick", url.as_str());
+    show_picker(app);
 }
 
 #[tauri::command]
@@ -105,17 +136,32 @@ fn open_link(
                 },
             );
             config.save(&path)?;
+            let _ = app.emit_to("main", "rules-changed", ());
         }
     }
     set_pending(&app, None);
-    hide_window(&app);
+    hide_picker(&app);
     Ok(())
 }
 
 #[tauri::command]
 fn dismiss(app: AppHandle) {
     set_pending(&app, None);
-    hide_window(&app);
+    hide_picker(&app);
+}
+
+/// The browser's own app icon as PNG bytes; the front end falls back to
+/// initials when this fails.
+#[tauri::command]
+fn browser_icon(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
+    let browser = find_browser(&app, &id)?;
+    let cache = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("icons");
+    let bytes = icons::png(&browser.app_path, &browser.id, &cache)?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
@@ -143,7 +189,8 @@ pub fn run() {
             open_link,
             dismiss,
             list_rules,
-            delete_rule
+            delete_rule,
+            browser_icon
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -153,7 +200,7 @@ pub fn run() {
                         handle_link(&handle, url.as_str());
                     }
                 }
-                _ => show_window(&handle),
+                _ => show_home(&handle),
             }
             let listener = handle.clone();
             app.deep_link().on_open_url(move |event| {
@@ -171,6 +218,12 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Clicking the Dock icon brings back the home window.
+            if let RunEvent::Reopen { .. } = event {
+                show_home(app);
+            }
+        });
 }

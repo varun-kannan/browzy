@@ -44,6 +44,31 @@
       <path d="M4 18 C4 10 10 6 16 4 C14 10 10 16 4 18Z" fill="#B3301E" />
       <circle cx="17" cy="16" r="1.6" fill="#E8823A" />
     </pattern>
+    <!-- Moss: a dark base with clumps and a lit fleck, for the forest ring. -->
+    <pattern id="moss-deep" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#1C3B24" />
+      <circle cx="3" cy="4" r="2.2" fill="#2A5230" />
+      <circle cx="9" cy="8.5" r="2.4" fill="#2A5230" />
+      <circle cx="7.5" cy="2" r="1.4" fill="#12291A" />
+      <circle cx="2.5" cy="3.2" r="0.9" fill="#4E7A44" />
+      <circle cx="8.4" cy="7.6" r="0.9" fill="#4E7A44" />
+    </pattern>
+    <pattern id="moss" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#2B5232" />
+      <circle cx="4" cy="8" r="2.5" fill="#3F6B3D" />
+      <circle cx="9.5" cy="3" r="2.1" fill="#3F6B3D" />
+      <circle cx="1.5" cy="2" r="1.4" fill="#1E3F26" />
+      <circle cx="3.2" cy="7" r="1" fill="#6E8F52" />
+      <circle cx="9" cy="2.2" r="0.8" fill="#6E8F52" />
+    </pattern>
+    <pattern id="moss-light" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#46703F" />
+      <circle cx="3" cy="3" r="2.3" fill="#5E8A4D" />
+      <circle cx="8.5" cy="9" r="2.4" fill="#5E8A4D" />
+      <circle cx="9.5" cy="2.5" r="1.3" fill="#34593A" />
+      <circle cx="2.4" cy="2.2" r="0.9" fill="#8AA765" />
+      <circle cx="7.8" cy="8.2" r="0.9" fill="#8AA765" />
+    </pattern>
     <radialGradient id="sphere" cx="35%" cy="32%" r="70%">
       <stop offset="0" stop-color="#FFFCF2" />
       <stop offset="0.6" stop-color="#ECE5CF" />

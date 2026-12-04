@@ -5,11 +5,57 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import BrowserIcon from "$lib/BrowserIcon.svelte";
   import OrbitLogo from "$lib/OrbitLogo.svelte";
+  import { PAPERS, chips, polar, relief } from "$lib/relief";
   import type { Browser, Rule, Target } from "$lib/types";
 
   let browsers = $state<Browser[]>([]);
   let rules = $state<Rule[]>([]);
   let error = $state("");
+
+  // The header's globe: a relief ring of our papers rising over a patterned sea.
+  // Geometry is drawn around (0, 0) and moved into place, so the ring keeps
+  // its size and hugs the right edge as the window resizes.
+  const HORIZON = 172;
+  const BAND_WIDTH = 12;
+  const BANDS = PAPERS.map((paper, i) => ({ ...paper, radius: 84 + i * BAND_WIDTH, width: BAND_WIDTH }));
+  const OUTER_EDGE = BANDS[BANDS.length - 1].radius + BAND_WIDTH / 2;
+  const POND = 78;
+  const slats = relief({ cx: 0, cy: 0, bands: BANDS, from: 180, to: 360, step: 4, minHeight: 2, maxHeight: 5, seed: 7 });
+  const torn = chips({
+    cx: 0,
+    cy: 0,
+    edge: OUTER_EDGE,
+    from: 176,
+    to: 364,
+    count: 260,
+    spread: 40,
+    size: 5,
+    near: ["url(#waves)", "url(#waves)", "#8FA58C"],
+    far: ["url(#waves)", "#8FA58C", "url(#ticks)", "#E8823A"],
+    seed: 13,
+  });
+  const ORBITS: [number, number, number, string][] = [
+    [152, 196, 320, "#EDE7D2"],
+    [166, 214, 344, "#C9A04A"],
+  ];
+  const MOON = polar(0, 0, 166, 318);
+  // The rolling wave hills from the first design, drawn on an 884 x 230 grid
+  // and stretched across the header's width (patterns keep their size).
+  function hill(points: string): string {
+    const k = headerWidth / 884;
+    return points.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (_, x, y) => `${Number(x) * k} ${Number(y) + 30}`);
+  }
+
+  function arc(radius: number, from: number, to: number): string {
+    const a = polar(0, 0, radius, from);
+    const b = polar(0, 0, radius, to);
+    return `M${a.x} ${a.y} A${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${b.x} ${b.y}`;
+  }
+
+  let headerWidth = $state(884);
+  // On narrow windows the ring slides off the right edge rather than
+  // running into the title.
+  let globeX = $derived(Math.max(headerWidth - 200, 560));
 
   function targetLabel(target: Target): string {
     const browser = browsers.find((b) => b.id === target.browser);
@@ -17,6 +63,20 @@
     const name = browser?.name ?? target.browser;
     const base = profile ? `${name} · ${profile.name}` : name;
     return target.private ? `${base} · private` : base;
+  }
+
+  function browserOf(target: Target): Browser | undefined {
+    return browsers.find((b) => b.id === target.browser);
+  }
+
+  function profileName(target: Target): string | null {
+    return browserOf(target)?.profiles.find((p) => p.id === target.profile)?.name ?? null;
+  }
+
+  // Profile names for a tile, two at most, then a count of the rest.
+  function profileList(browser: Browser): string[] {
+    const names = browser.profiles.map((p) => p.name);
+    return names.length > 2 ? [...names.slice(0, 2), `+${names.length - 2}`] : names;
   }
 
   function profileCount(browser: Browser): string {
@@ -77,30 +137,73 @@
       Set Browzy as your default browser in System Settings › Desktop &amp; Dock. Every link you click then comes here first.
     </p>
     <div class="side-waves">
-      <svg width="240" height="120" viewBox="0 0 240 120" aria-hidden="true">
-        <path d="M-10 40 C40 0 90 40 140 10 S220 -10 250 0 V130 H-10Z" fill="url(#deep-waves)" />
-        <path d="M-10 80 C50 50 100 90 160 60 S230 50 250 55 V130 H-10Z" fill="url(#waves)" filter="url(#lift)" />
+      <svg width="100%" height="120" aria-hidden="true">
+        <path d="M-10 40 C40 0 90 40 140 10 S220 -10 260 4 S340 20 400 0 V130 H-10Z" fill="url(#deep-waves)" />
+        <path d="M-10 80 C50 50 100 90 160 60 S230 50 270 62 S350 70 400 56 V130 H-10Z" fill="url(#waves)" filter="url(#lift)" />
       </svg>
     </div>
   </nav>
 
   <main>
-    <header data-tauri-drag-region>
-      <svg class="layer" viewBox="0 0 884 230" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-        <rect width="884" height="230" fill="#DCD8C4" />
-        <rect width="884" height="230" filter="url(#grain)" opacity="0.4" />
-        <g fill="none" stroke="#C9A04A" stroke-width="1">
-          <circle cx="700" cy="96" r="58" />
-          <circle cx="700" cy="96" r="86" stroke-dasharray="2 5" />
-          <circle cx="700" cy="96" r="116" />
+    <header data-tauri-drag-region bind:clientWidth={headerWidth}>
+      <svg class="layer" aria-hidden="true">
+        <defs>
+          <radialGradient id="home-pond" cx="50%" cy="100%" r="100%">
+            <stop offset="0" stop-color="#21405A" />
+            <stop offset="0.65" stop-color="#132A3B" />
+            <stop offset="1" stop-color="#091722" />
+          </radialGradient>
+          <filter id="home-slat" x="-5%" y="-5%" width="110%" height="115%">
+            <feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#050C12" flood-opacity="0.55" />
+          </filter>
+          <filter id="home-chip" x="-40%" y="-40%" width="180%" height="200%">
+            <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#050C12" flood-opacity="0.6" />
+          </filter>
+        </defs>
+        <rect width="100%" height="100%" fill="#142838" />
+        <rect width="100%" height="100%" filter="url(#grain)" opacity="0.45" />
+
+        <g transform="translate({globeX} {HORIZON})">
+          {#each ORBITS as [radius, from, to, colour] (radius)}
+            <path d={arc(radius, from, to)} fill="none" stroke={colour} stroke-width="1" opacity="0.8" />
+          {/each}
+          <g filter="url(#home-slat)">
+            {#each slats as slat, i (i)}
+              <path d={slat.d} fill={slat.side} transform="translate(0 {slat.height})" />
+              <path d={slat.d} fill={slat.side} transform="translate(0 {slat.height / 2})" />
+              <path d={slat.d} fill={slat.paint} />
+            {/each}
+          </g>
+          <g filter="url(#home-chip)">
+            {#each torn as chip, i (i)}
+              <rect
+                x={chip.x - chip.w / 2}
+                y={chip.y - chip.h / 2}
+                width={chip.w}
+                height={chip.h}
+                rx="1"
+                fill={chip.paint}
+                transform="rotate({chip.turn} {chip.x} {chip.y})"
+              />
+            {/each}
+          </g>
+          <path d="M{-POND} 0 A{POND} {POND} 0 0 1 {POND} 0Z" fill="url(#home-pond)" />
+          <path d="M{-POND} 0 A{POND} {POND} 0 0 1 {POND} 0" fill="none" stroke="#C9A04A" stroke-width="1" />
+          <path d="M-58 0 A58 58 0 0 1 58 0" fill="none" stroke="#EDE7D2" stroke-width="0.8" stroke-dasharray="1 5" opacity="0.6" />
+          <circle cx={MOON.x} cy={MOON.y} r="9" fill="url(#moon)" filter="url(#lift-soft)" />
         </g>
-        <line x1="700" y1="96" x2="884" y2="40" stroke="#C9A04A" stroke-width="0.8" stroke-dasharray="2 3" />
-        <circle cx="812" cy="62" r="3" fill="#C9A04A" />
-        <circle cx="700" cy="96" r="30" fill="url(#sphere)" filter="url(#lift)" />
-        <path d="M0 170 C120 120 220 150 330 140 C450 128 520 90 640 120 C730 142 810 120 884 104 V230 H0Z" fill="url(#deep-waves)" filter="url(#lift)" />
-        <path d="M0 190 C140 160 260 186 380 172 C500 158 600 140 720 162 C800 176 850 166 884 158 V230 H0Z" fill="url(#waves)" filter="url(#lift)" />
-        <path d="M520 230 C560 196 610 176 680 186 C740 194 790 214 820 230Z" fill="url(#leaves)" filter="url(#lift)" />
-        <path d="M0 214 C160 196 300 214 460 206 C600 200 760 212 884 204 V230 H0Z" fill="#8FA58C" filter="url(#lift)" />
+
+        <!-- Wave hills hide the foot of the ring; the sphere rests on the crest. -->
+        <path d={hill("M0 170 C120 120 220 150 330 140 C450 128 520 90 640 120 C730 142 810 120 884 104 L884 230 L0 230Z")} fill="url(#deep-waves)" filter="url(#lift)" />
+        <path d={hill("M0 190 C140 160 260 186 380 172 C500 158 600 140 720 162 C800 176 850 166 884 158 L884 230 L0 230Z")} fill="url(#waves)" filter="url(#lift)" />
+        <path d={hill("M520 230 C560 196 610 176 680 186 C740 194 790 214 820 230Z")} fill="url(#leaves)" filter="url(#lift)" />
+        <path d={hill("M0 214 C160 196 300 214 460 206 C600 200 760 212 884 204 L884 230 L0 230Z")} fill="#8FA58C" filter="url(#lift)" />
+
+        <g transform="translate({globeX} {HORIZON - 14})">
+          <ellipse cx="4" cy="20" rx="20" ry="5" fill="#050C12" opacity="0.45" />
+          <circle r="22" fill="url(#sphere)" filter="url(#lift)" />
+          <ellipse cx="-7" cy="-9" rx="7" ry="4.5" fill="#FFFFFF" opacity="0.5" />
+        </g>
       </svg>
       <div class="intro">
         <div class="eyebrow">Rules · {rules.length}</div>
@@ -110,48 +213,78 @@
     </header>
 
     <div class="columns">
-      <section>
+      <section aria-labelledby="rules-heading">
         <div class="heading">
-          <h2>Rules</h2>
+          <h2 id="rules-heading">Rules</h2>
           <span class="hair"></span>
+          <span class="count">{rules.length} {rules.length === 1 ? "site" : "sites"}</span>
         </div>
         {#if rules.length === 0}
-          <div class="empty">
-            <p class="empty-title">No rules yet</p>
-            <p>Turn on "Always open here" in the picker and that site skips the picker next time.</p>
+          <div class="empty paper">
+            <div>
+              <p class="empty-title">No rules yet</p>
+              <ol class="steps">
+                <li>Click any link and the picker opens.</li>
+                <li>Choose a browser and profile.</li>
+                <li>Turn on <strong>Always open here</strong> (⌘R) and that site skips the picker next time.</li>
+              </ol>
+            </div>
           </div>
         {:else}
-          {#each rules as rule (rule.domain)}
-            <div class="rule-card">
-              <span class="bar" class:private={rule.target.private}></span>
-              <div class="rule-text">
-                <div class="domain">{rule.domain}</div>
-                <div class="sub">and subdomains</div>
-              </div>
-              <span class="target" class:private={rule.target.private}>{targetLabel(rule.target)}</span>
-              <button type="button" class="remove" aria-label="Remove rule for {rule.domain}" onclick={() => deleteRule(rule.domain)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-              </button>
-            </div>
-          {/each}
+          <ul class="rules">
+            {#each rules as rule (rule.domain)}
+              {@const browser = browserOf(rule.target)}
+              {@const profile = profileName(rule.target)}
+              <li class="rule-card paper">
+                <span class="strip" class:private={rule.target.private}></span>
+                <span class="monogram" aria-hidden="true">{rule.domain.slice(0, 1)}</span>
+                <div class="rule-text">
+                  <div class="domain">{rule.domain} <span class="sub">and subdomains</span></div>
+                  <div class="target" aria-label="Opens in {targetLabel(rule.target)}">
+                    <svg class="arrow" width="18" height="10" viewBox="0 0 18 10" aria-hidden="true">
+                      <path d="M0 5h15M11 1l4 4-4 4" fill="none" stroke="#C9A04A" stroke-width="1.3" />
+                    </svg>
+                    {#if browser}
+                      <BrowserIcon id={browser.id} name={browser.name} size={20} />
+                    {/if}
+                    <span class="target-name">{browser?.name ?? rule.target.browser}</span>
+                    {#if profile}<span class="target-meta">{profile}</span>{/if}
+                    {#if rule.target.private}<span class="badge">private</span>{/if}
+                  </div>
+                </div>
+                <button type="button" class="remove" aria-label="Remove rule for {rule.domain}" onclick={() => deleteRule(rule.domain)}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </li>
+            {/each}
+          </ul>
         {/if}
       </section>
 
-      <section>
+      <section aria-labelledby="browsers-heading">
         <div class="heading">
-          <h2>Browsers</h2>
+          <h2 id="browsers-heading">Browsers</h2>
           <span class="hair"></span>
           <span class="count">{browsers.length} found</span>
         </div>
-        <div class="tiles">
-          {#each browsers as browser (browser.id)}
-            <div class="tile">
-              <BrowserIcon id={browser.id} name={browser.name} size={48} />
+        <ul class="tiles">
+          {#each browsers as browser, i (browser.id)}
+            <li class="tile paper">
+              {#if i < 9}<span class="key" title="Press {i + 1} in the picker">{i + 1}</span>{/if}
+              <span class="icon"><BrowserIcon id={browser.id} name={browser.name} size={52} /></span>
               <div class="tile-name">{browser.name}</div>
-              <div class="sub">{profileCount(browser)}{browser.supports_private ? " · private" : ""}</div>
-            </div>
+              <div class="sub">{profileCount(browser)}</div>
+              {#if browser.profiles.length > 0 || browser.supports_private}
+                <div class="tags">
+                  {#each profileList(browser) as name (name)}
+                    <span class="tag">{name}</span>
+                  {/each}
+                  {#if browser.supports_private}<span class="badge">private</span>{/if}
+                </div>
+              {/if}
+            </li>
           {/each}
-        </div>
+        </ul>
       </section>
     </div>
 
@@ -227,6 +360,7 @@
   .side-waves {
     position: absolute;
     left: 0;
+    right: 0;
     bottom: 0;
     line-height: 0;
   }
@@ -243,7 +377,7 @@
   header {
     position: relative;
     flex: none;
-    height: 230px;
+    height: 260px;
     overflow: hidden;
   }
 
@@ -253,7 +387,8 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    color: #142838;
+    max-width: 380px;
+    color: #f2eedf;
     pointer-events: none;
   }
 
@@ -266,7 +401,7 @@
   }
 
   .eyebrow {
-    color: #4d4c38;
+    color: #c9a04a;
   }
 
   h1 {
@@ -276,9 +411,9 @@
 
   .intro p {
     margin: 0;
-    max-width: 380px;
+    max-width: 340px;
     font-size: 14px;
-    color: #3f3e2c;
+    color: #a9b6c2;
   }
 
   .columns {
@@ -316,31 +451,74 @@
     color: var(--muted);
   }
 
-  .rule-card,
-  .tile,
-  .empty {
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Cards are ivory paper with a fibre texture and a soft lift. */
+  .paper {
+    position: relative;
+    overflow: hidden;
     border-radius: 16px;
     background: var(--ivory);
-    box-shadow: inset 0 1px 0 rgba(255, 253, 245, 0.6), 0 4px 10px rgba(20, 40, 56, 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 253, 245, 0.55),
+      0 1px 2px rgba(20, 40, 56, 0.12),
+      0 8px 18px -8px rgba(20, 40, 56, 0.35);
+  }
+
+  .paper::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, rgba(120, 100, 60, 0.035) 0 1px, transparent 1px 3px);
+    pointer-events: none;
+  }
+
+  .rules {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 
   .rule-card {
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 14px 16px;
+    padding: 14px 14px 14px 22px;
   }
 
-  .bar {
-    width: 10px;
-    height: 38px;
+  /* A strip of patterned paper down the left edge: moss for a normal
+     window, waves for a private one. */
+  .strip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 8px;
+    background: #2b5232;
+    box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.2);
+  }
+
+  .strip.private {
+    background: #2d5f86;
+  }
+
+  .monogram {
+    width: 40px;
+    height: 40px;
     flex: none;
-    border-radius: 5px;
-    background: var(--vermilion);
-  }
-
-  .bar.private {
-    background: var(--ocean);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #3f6b3d, #1d4630 70%, #12301f);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25), 0 3px 6px -2px rgba(6, 16, 9, 0.6);
+    color: #f2eedf;
+    font: 18px var(--serif);
+    text-transform: lowercase;
   }
 
   .rule-text {
@@ -349,23 +527,50 @@
   }
 
   .domain {
-    font: 17px var(--serif);
+    font: 18px var(--serif);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .target {
-    font-size: 13px;
+  .domain .sub {
+    margin-left: 6px;
   }
 
-  .target.private {
-    color: var(--ocean-text);
+  .target {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 5px;
+    min-width: 0;
+  }
+
+  .target :global(.initials) {
+    font-size: 9px !important;
+  }
+
+  .arrow {
+    flex: none;
+  }
+
+  .target-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .target-meta {
+    font: 11px var(--mono);
+    color: var(--muted);
+    white-space: nowrap;
   }
 
   .remove {
-    width: 32px;
-    height: 32px;
+    position: relative;
+    width: 30px;
+    height: 30px;
     flex: none;
     display: flex;
     align-items: center;
@@ -376,7 +581,8 @@
     color: var(--muted);
   }
 
-  .remove:hover {
+  .remove:hover,
+  .remove:focus-visible {
     color: var(--vermilion);
     border-color: var(--vermilion);
   }
@@ -392,14 +598,28 @@
   }
 
   .empty-title {
-    margin-bottom: 4px !important;
+    margin-bottom: 6px !important;
     font: 18px var(--serif);
     color: var(--ink);
   }
 
+  .steps {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    line-height: 1.45;
+  }
+
+  .steps li::marker {
+    font-family: var(--mono);
+    color: var(--gold-deep);
+  }
+
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
     gap: 12px;
   }
 
@@ -407,13 +627,61 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    padding: 14px 6px;
+    gap: 4px;
+    padding: 22px 8px 14px;
     text-align: center;
   }
 
+  .key {
+    position: absolute;
+    top: 12px;
+    right: 10px;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background: #c9a04a;
+    color: #2a1e06;
+    font: 500 11px/18px var(--mono);
+  }
+
+  .icon {
+    margin-bottom: 8px;
+    line-height: 0;
+    filter: drop-shadow(0 6px 8px rgba(6, 16, 9, 0.35));
+  }
+
   .tile-name {
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 6px;
+  }
+
+  .tag {
+    max-width: 100%;
+    padding: 1px 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--paper-deep);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .badge {
+    padding: 0 7px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font: 10px/16px var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ocean-text);
   }
 
   .error {

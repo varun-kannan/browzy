@@ -1,11 +1,11 @@
-//! Where the picker window goes so the centre of its browser arc sits on the
-//! pointer, pushed back inside the screen near an edge.
+//! Where the picker window goes so the sphere at the centre of its browser
+//! arc sits on the pointer, pushed back inside the screen near an edge.
 
 /// Logical size of the picker window; keep in step with tauri.conf.json.
-pub const PICKER_SIZE: (f64, f64) = (560.0, 520.0);
+pub const PICKER_SIZE: (f64, f64) = (660.0, 480.0);
 /// The arc's centre inside the picker, in logical px; keep in step with
 /// `CENTER` in src/lib/Picker.svelte.
-pub const ARC_CENTER: (f64, f64) = (280.0, 262.0);
+pub const ARC_CENTER: (f64, f64) = (48.0, 240.0);
 
 pub struct Area {
     pub left: f64,
@@ -41,22 +41,22 @@ mod tests {
 
     #[test]
     fn centres_the_arc_on_the_pointer() {
-        assert_eq!(picker_origin((1000.0, 600.0), 1.0, Some(&SCREEN)), (720.0, 338.0));
+        assert_eq!(picker_origin((1000.0, 600.0), 1.0, Some(&SCREEN)), (952.0, 360.0));
     }
 
     #[test]
     fn scales_the_offset_on_retina_screens() {
-        assert_eq!(picker_origin((1000.0, 600.0), 2.0, Some(&SCREEN)), (440.0, 76.0));
+        assert_eq!(picker_origin((1000.0, 700.0), 2.0, Some(&SCREEN)), (680.0, 220.0));
     }
 
     #[test]
     fn stays_on_screen_near_the_corners() {
         assert_eq!(picker_origin((5.0, 30.0), 1.0, Some(&SCREEN)), (0.0, 25.0));
-        assert_eq!(picker_origin((1995.0, 1195.0), 1.0, Some(&SCREEN)), (1440.0, 680.0));
+        assert_eq!(picker_origin((1995.0, 1195.0), 1.0, Some(&SCREEN)), (1340.0, 720.0));
     }
 
     #[test]
     fn leaves_the_position_alone_without_screen_bounds() {
-        assert_eq!(picker_origin((100.0, 100.0), 1.0, None), (-180.0, -162.0));
+        assert_eq!(picker_origin((100.0, 100.0), 1.0, None), (52.0, -140.0));
     }
 }

@@ -5,63 +5,50 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import BrowserIcon from "$lib/BrowserIcon.svelte";
   import type { Browser, Profile } from "$lib/types";
+  import { GREENS, MOSS_FAR, MOSS_NEAR, chips, relief, stack } from "$lib/relief";
 
-  // The pointer sits on this point; keep in step with ARC_CENTER in
-  // src-tauri/src/place.rs.
-  const CENTER = { x: 280, y: 262 };
-  const WIDTH = 560;
-  const HEIGHT = 520;
-  const DISC_RADIUS = 118;
-  const POND_RADIUS = 172;
+  // The pointer sits on the sphere; keep in step with ARC_CENTER in
+  // src-tauri/src/place.rs. Like the reference, the sphere sits at the left
+  // and the forest ring opens to the right.
+  const CENTER = { x: 48, y: 240 };
+  const WIDTH = 660;
+  const HEIGHT = 480;
+  const DISC_RADIUS = 186;
+  const POND_RADIUS = 140;
 
-  // Our five patterned paper bands, innermost first, stacked as a ring
-  // around the pond.
-  const BANDS: [number, string][] = [
-    [181, "url(#leaves)"],
-    [195, "#E8823A"],
-    [209, "url(#ticks)"],
-    [223, "#8FA58C"],
-    [237, "url(#waves)"],
-  ];
-  const BAND_WIDTH = 14;
+  const BANDS = stack(POND_RADIUS, GREENS);
+  const OUTER_EDGE = POND_RADIUS + GREENS.reduce((sum, band) => sum + band.width, 0);
 
-  // Seeded, so the ring looks the same every time the picker opens.
-  function seeded(seed: number) {
-    return () => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
+  // Slats of uneven height make the ring read as raised, clumped moss.
+  const slats = relief({
+    cx: CENTER.x,
+    cy: CENTER.y,
+    bands: BANDS,
+    from: -90,
+    to: 90,
+    step: 3,
+    minHeight: 2,
+    maxHeight: 8,
+    seed: 5,
+  });
 
-  type Chip = { x: number; y: number; w: number; h: number; turn: number; paint: string };
+  // Moss crumbling off the outer edge and scattering to the right.
+  const torn = chips({
+    cx: CENTER.x,
+    cy: CENTER.y,
+    edge: OUTER_EDGE,
+    from: -96,
+    to: 96,
+    count: 820,
+    spread: 110,
+    size: 7,
+    near: MOSS_NEAR,
+    far: MOSS_FAR,
+    seed: 11,
+  });
 
-  // Paper chips torn from the outer bands: packed along the ring's edge so
-  // it reads ragged, then thinning into loose flecks further out.
-  const chips: Chip[] = (() => {
-    const random = seeded(11);
-    const out: Chip[] = [];
-    const edge = BANDS[BANDS.length - 1][0] + BAND_WIDTH / 2;
-    for (let i = 0; i < 560; i++) {
-      const angle = random() * 360;
-      const drift = Math.pow(random(), 3) * 70;
-      const radius = edge - 12 + drift;
-      const fade = 1 - drift / 100;
-      // Mostly the outer bands' own paper; a little of the inner colours
-      // shows only among the far flecks.
-      const outer = drift < 30 ? ["url(#waves)", "url(#waves)", "#8FA58C"] : ["url(#waves)", "#8FA58C", "url(#ticks)", "#E8823A"];
-      const point = arcPoint(radius, angle);
-      out.push({
-        ...point,
-        w: (3 + random() * 7) * fade + 1,
-        h: (2 + random() * 4) * fade + 1,
-        turn: angle + 90 + (random() - 0.5) * 70,
-        paint: outer[Math.floor(random() * outer.length)],
-      });
-    }
-    return out;
-  })();
+  // Ruler ticks down the flat edge, every 8px, longer every fifth.
+  const RULER = Array.from({ length: 59 }, (_, i) => ({ y: 8 + i * 8, long: i % 5 === 0 }));
 
   let url = $state<string | null>(null);
   let browsers = $state<Browser[]>([]);
@@ -101,20 +88,19 @@
 
   // Fine orbit lines laid over the ring: [radius, from, to, colour, dots].
   const ORBITS: [number, number, number, string, number[]][] = [
-    [202, 198, 332, "#EDE7D2", [226, 304]],
-    [252, 186, 300, "#C9A04A", [212, 268]],
-    [268, 214, 354, "#EDE7D2", [330]],
+    [186, -84, 84, "#EDE7D2", [-52, 30]],
+    [232, -70, 64, "#EDE7D2", [-20, 44]],
+    [248, -56, 80, "#C9A04A", [-38, 12, 66]],
   ];
 
-  // Browsers spread evenly along the top of the circle, at most 160 degrees
-  // wide, so a few browsers sit close together over the pointer.
+  // Browsers spread evenly down the half circle, top to bottom, at most 124
+  // degrees, so a few browsers sit close together beside the pointer.
   let discs = $derived.by(() => {
     const n = browsers.length;
-    const span = Math.min(160, Math.max(0, n - 1) * 36);
+    const span = Math.min(124, Math.max(0, n - 1) * 31);
     return browsers.map((browser, i) => {
-      const angle = n === 1 ? 270 : 270 - span / 2 + (span * i) / (n - 1);
-      const a = (angle * Math.PI) / 180;
-      return { browser, ux: Math.cos(a), uy: Math.sin(a), ...arcPoint(DISC_RADIUS, angle) };
+      const angle = n === 1 ? 0 : -span / 2 + (span * i) / (n - 1);
+      return { browser, ...arcPoint(DISC_RADIUS, angle) };
     });
   });
 
@@ -239,71 +225,80 @@
   <div class="card" style="width: {WIDTH}px; height: {HEIGHT}px">
     <svg class="layer" width={WIDTH} height={HEIGHT} aria-hidden="true">
       <defs>
-        <radialGradient id="pond" cx="50%" cy="46%" r="54%">
-          <stop offset="0" stop-color="#1E3A50" />
-          <stop offset="0.7" stop-color="#132A3B" />
-          <stop offset="1" stop-color="#091722" />
+        <radialGradient id="pond" gradientUnits="userSpaceOnUse" cx={CENTER.x} cy={CENTER.y} r={POND_RADIUS}>
+          <stop offset="0" stop-color="#2F6346" />
+          <stop offset="0.7" stop-color="#1D4630" />
+          <stop offset="1" stop-color="#12301F" />
         </radialGradient>
         <filter id="chip-lift" x="-40%" y="-40%" width="180%" height="200%">
-          <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#050C12" flood-opacity="0.6" />
+          <feDropShadow dx="0.5" dy="2" stdDeviation="1.2" flood-color="#0B1A10" flood-opacity="0.55" />
+        </filter>
+        <filter id="slat-shade" x="-5%" y="-5%" width="115%" height="115%">
+          <feDropShadow dx="2" dy="4" stdDeviation="3" flood-color="#0B1A10" flood-opacity="0.5" />
         </filter>
       </defs>
-      <rect width={WIDTH} height={HEIGHT} filter="url(#grain)" opacity="0.45" />
-      <circle cx={CENTER.x} cy={CENTER.y} r="300" fill="none" stroke="#C9A04A" stroke-width="0.8" stroke-dasharray="1 6" opacity="0.6" />
+      <rect width={WIDTH} height={HEIGHT} filter="url(#fibre)" opacity="0.5" />
+      <rect width={WIDTH} height={HEIGHT} filter="url(#grain)" opacity="0.35" />
 
-      <!-- Ring of paper bands; each casts onto the one beneath. -->
-      <g fill="none" stroke-width={BAND_WIDTH}>
-        {#each [...BANDS].reverse() as [radius, paint] (radius)}
-          <circle cx={CENTER.x} cy={CENTER.y} r={radius} stroke={paint} filter="url(#lift)" />
-        {/each}
-      </g>
-      <!-- Bevel: a lit inner edge and a shaded outer edge on every band. -->
-      <g fill="none">
-        {#each BANDS as [radius] (radius)}
-          <circle cx={CENTER.x} cy={CENTER.y} r={radius - BAND_WIDTH / 2 + 0.6} stroke="#FFF6E0" stroke-width="0.9" opacity="0.35" />
-          <circle cx={CENTER.x} cy={CENTER.y} r={radius + BAND_WIDTH / 2 - 0.6} stroke="#050C12" stroke-width="0.9" opacity="0.4" />
+      <!-- Relief ring: each slat's side is drawn first, offset down by its
+           height, then its top face. -->
+      <g filter="url(#slat-shade)">
+        {#each slats as slat, i (i)}
+          <path d={slat.d} fill={slat.side} transform="translate(0 {slat.height})" />
+          <path d={slat.d} fill={slat.side} transform="translate(0 {slat.height / 2})" />
+          <path d={slat.d} fill={slat.paint} />
         {/each}
       </g>
       <g filter="url(#chip-lift)">
-        {#each chips as chip, i (i)}
+        {#each torn as chip, i (i)}
           <rect
             x={chip.x - chip.w / 2}
             y={chip.y - chip.h / 2}
             width={chip.w}
             height={chip.h}
-            rx="1"
+            rx={Math.min(chip.w, chip.h) / 2.5}
             fill={chip.paint}
             transform="rotate({chip.turn} {chip.x} {chip.y})"
           />
         {/each}
       </g>
 
-      <!-- The pond sits below the bands, so its rim reads as a step down. -->
-      <circle cx={CENTER.x} cy={CENTER.y} r={POND_RADIUS} fill="url(#pond)" />
-      <circle cx={CENTER.x} cy={CENTER.y} r={POND_RADIUS - 3} fill="none" stroke="#050C12" stroke-width="6" opacity="0.45" />
-      <circle cx={CENTER.x} cy={CENTER.y} r={POND_RADIUS} fill="none" stroke="#C9A04A" stroke-width="1" />
-      <circle cx={CENTER.x} cy={CENTER.y} r="146" fill="none" stroke="#EDE7D2" stroke-width="0.8" stroke-dasharray="1 5" opacity="0.6" />
+      <!-- The half pond sits below the ring, so its rim reads as a step down. -->
+      <path d="M{CENTER.x} {CENTER.y - POND_RADIUS} A{POND_RADIUS} {POND_RADIUS} 0 0 1 {CENTER.x} {CENTER.y + POND_RADIUS}Z" fill="url(#pond)" />
+      <path d="M{CENTER.x} {CENTER.y - POND_RADIUS + 3} A{POND_RADIUS - 3} {POND_RADIUS - 3} 0 0 1 {CENTER.x} {CENTER.y + POND_RADIUS - 3}" fill="none" stroke="#0B1A10" stroke-width="6" opacity="0.4" />
+      <path d="M{CENTER.x} {CENTER.y - 112} A112 112 0 0 1 {CENTER.x} {CENTER.y + 112}" fill="none" stroke="#EDE7D2" stroke-width="0.8" stroke-dasharray="1 5" opacity="0.5" />
 
       {#each ORBITS as [radius, from, to, colour, dots] (radius)}
-        <path d={arc(radius, from, to)} fill="none" stroke={colour} stroke-width="1.1" />
+        <path d={arc(radius, from, to)} fill="none" stroke={colour} stroke-width="1" opacity="0.9" />
         {#each dots as angle (angle)}
-          <circle cx={arcPoint(radius, angle).x} cy={arcPoint(radius, angle).y} r="3" fill={colour} filter="url(#chip-lift)" />
+          <circle cx={arcPoint(radius, angle).x} cy={arcPoint(radius, angle).y} r="2.6" fill={colour} filter="url(#chip-lift)" />
         {/each}
       {/each}
-      <line x1={CENTER.x} y1={CENTER.y} x2={WIDTH} y2={CENTER.y} stroke="#C9A04A" stroke-width="0.8" stroke-dasharray="1 4" opacity="0.8" />
-      <line x1={CENTER.x} y1={CENTER.y} x2={CENTER.x} y2="0" stroke="#EDE7D2" stroke-width="0.6" stroke-dasharray="6 4" opacity="0.5" />
+
+      <!-- The flat edge: a gold rule with ruler ticks, and the dotted axis. -->
+      <line x1={CENTER.x} y1="0" x2={CENTER.x} y2={HEIGHT} stroke="#C9A04A" stroke-width="1" />
+      <g stroke="#EDE7D2" stroke-width="0.8" opacity="0.75">
+        {#each RULER as tick (tick.y)}
+          <line x1={CENTER.x} y1={tick.y} x2={CENTER.x + (tick.long ? 9 : 5)} y2={tick.y} />
+        {/each}
+      </g>
+      <line x1={CENTER.x} y1={CENTER.y} x2={WIDTH} y2={CENTER.y} stroke="#EDE7D2" stroke-width="0.7" stroke-dasharray="2 4" opacity="0.6" />
       <g stroke="#C9A04A" stroke-width="0.9" stroke-dasharray="1.5 3.5">
         {#each discs as disc (disc.browser.id)}
           <line x1={CENTER.x} y1={CENTER.y} x2={disc.x} y2={disc.y} />
         {/each}
       </g>
-      <ellipse cx={CENTER.x + 3} cy={CENTER.y + 20} rx="20" ry="6" fill="#050C12" opacity="0.5" />
-      <circle cx={CENTER.x} cy={CENTER.y} r="22" fill="url(#sphere)" />
-      <ellipse cx={CENTER.x - 7} cy={CENTER.y - 9} rx="7" ry="4.5" fill="#FFFFFF" opacity="0.55" />
+      <ellipse cx={CENTER.x + 6} cy={CENTER.y + 22} rx="22" ry="6" fill="#0B1A10" opacity="0.45" />
+      <circle cx={CENTER.x} cy={CENTER.y} r="24" fill="url(#sphere)" />
+      <ellipse cx={CENTER.x - 8} cy={CENTER.y - 10} rx="7.5" ry="5" fill="#FFFFFF" opacity="0.55" />
     </svg>
-    <div class="legend">
+    <div class="legend top">
       <span>Orbit · {String(browsers.length).padStart(2, "0")}</span>
-      <span>←→ browser · ↑↓ profile · esc</span>
+      <span>{host}</span>
+    </div>
+    <div class="legend bottom">
+      <span>←→ browser</span>
+      <span>↑↓ profile · esc</span>
     </div>
 
     {#each discs as disc, i (disc.browser.id)}
@@ -321,7 +316,7 @@
         {#if i < 9}<span class="key">{i + 1}</span>{/if}
         <span
           class="tag"
-          style="left: calc(50% + {disc.ux * ((i === selected ? 41 : 29) + 46)}px); top: calc(50% + {disc.uy * ((i === selected ? 41 : 29) + 30)}px)"
+          style="left: calc(50% + {i === selected ? 50 : 36}px)"
         >
           {disc.browser.name}
         </span>
@@ -329,9 +324,9 @@
     {/each}
 
 
-    <section class="pill" style="top: {CENTER.y + 30}px" aria-label="Open {host}">
-      <svg class="layer" width="480" height="240" aria-hidden="true">
-        <rect width="480" height="240" filter="url(#fibre)" opacity="0.6" />
+    <section class="pill" aria-label="Open {host}">
+      <svg class="layer" width="300" height="320" aria-hidden="true">
+        <rect width="300" height="320" filter="url(#fibre)" opacity="0.6" />
       </svg>
       <div class="pill-body">
         <div class="site">
@@ -396,28 +391,37 @@
     position: relative;
     overflow: hidden;
     border-radius: 32px;
-    background: #142838;
-    box-shadow: inset 0 1px 0 #2f4a60, inset 0 0 0 1px rgba(201, 160, 74, 0.25);
+    background: #c8ccb4;
+    box-shadow: inset 0 1px 0 #e3e6d3, inset 0 0 0 1px rgba(46, 74, 51, 0.25);
   }
 
+  /* Mono captions in the right margin, like the figures in the reference. */
   .legend {
     position: absolute;
-    top: 18px;
-    left: 26px;
-    right: 26px;
+    right: 28px;
+    width: 296px;
     display: flex;
-    justify-content: space-between;
-    font: 11px var(--mono);
+    flex-direction: column;
+    gap: 3px;
+    font: 11px/1.4 var(--mono);
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: #c9a04a;
+    color: #2e4a33;
     pointer-events: none;
   }
 
   .legend span {
-    padding: 3px 8px;
-    border-radius: 6px;
-    background: rgba(20, 40, 56, 0.88);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .legend.top {
+    top: 26px;
+  }
+
+  .legend.bottom {
+    bottom: 24px;
   }
 
   .layer {
@@ -438,8 +442,8 @@
     box-shadow:
       inset 0 -6px 10px rgba(60, 48, 20, 0.35),
       inset 0 3px 4px rgba(255, 255, 255, 0.7),
-      0 10px 14px -4px rgba(3, 8, 12, 0.7),
-      0 2px 3px rgba(3, 8, 12, 0.5);
+      0 10px 14px -4px rgba(6, 16, 9, 0.7),
+      0 2px 3px rgba(6, 16, 9, 0.5);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -472,10 +476,13 @@
     color: #fff1ea;
   }
 
-  /* The full name slides out of the token along its orbit line. */
+  /* The full name slides out to the right of the token, into the open side
+     of the ring. */
   .tag {
     position: absolute;
-    transform: translate(-50%, -50%) scale(0.6);
+    top: 50%;
+    transform: translate(-8px, -50%) scale(0.6);
+    transform-origin: left center;
     opacity: 0;
     padding: 5px 12px;
     border-radius: 999px;
@@ -493,7 +500,7 @@
   .disc:focus-visible .tag,
   .disc.active .tag {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate(0, -50%) scale(1);
   }
 
   .disc:focus-visible {
@@ -515,8 +522,10 @@
 
   .pill {
     position: absolute;
-    left: 40px;
-    width: 480px;
+    top: 50%;
+    right: 20px;
+    width: 300px;
+    transform: translateY(-50%);
     overflow: hidden;
     border-radius: 28px;
     background: #f2eedf;
@@ -524,7 +533,8 @@
     box-shadow:
       inset 0 1px 0 #fffdf5,
       inset 0 -1px 0 #cfc8ae,
-      0 18px 30px rgba(5, 12, 18, 0.5);
+      0 18px 30px rgba(14, 30, 18, 0.35),
+      0 3px 6px rgba(14, 30, 18, 0.25);
   }
 
   .pill-body {
@@ -536,19 +546,22 @@
   }
 
   .site {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    align-items: center;
   }
 
   .host {
-    font: 24px var(--serif);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: 22px var(--serif);
     white-space: nowrap;
   }
 
   .path {
-    flex: 1;
+    grid-column: 1;
+    grid-row: 2;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -558,7 +571,8 @@
   }
 
   .icon-button {
-    align-self: center;
+    grid-column: 2;
+    grid-row: 1 / span 2;
     width: 32px;
     height: 32px;
     flex: none;

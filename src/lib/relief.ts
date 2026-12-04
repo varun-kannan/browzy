@@ -141,34 +141,3 @@ export function stack(inner: number, layers: Omit<Band, "radius">[], scale = 1):
     return band;
   });
 }
-
-/**
- * The Orbit mark in a 120 unit box: a raised ring of our papers around a
- * sphere left of centre, crumbling to the right. Shared by the in-app logo
- * and the icon.
- */
-export const LOGO_CENTER = { x: 34, y: 64 };
-const LOGO_INNER = 24;
-const LOGO_SCALE = 0.42;
-
-export function logoRing(): { slats: Slat[]; torn: Chip[] } {
-  const bands = stack(LOGO_INNER, PAPERS.map((paper) => ({ ...paper, width: 16 })), LOGO_SCALE);
-  const outer = bands[bands.length - 1].radius + bands[bands.length - 1].width / 2;
-  const { x: cx, y: cy } = LOGO_CENTER;
-  return {
-    slats: relief({ cx, cy, bands, from: 0, to: 360, step: 6, minHeight: 0.8, maxHeight: 2.6, seed: 3 }),
-    torn: chips({
-      cx,
-      cy,
-      edge: outer,
-      from: -80,
-      to: 80,
-      count: 150,
-      spread: 34,
-      size: 2.6,
-      near: PAPER_CHIPS_NEAR,
-      far: PAPER_CHIPS_FAR,
-      seed: 8,
-    }),
-  };
-}

@@ -68,7 +68,8 @@
       return null;
     }
   });
-  let host = $derived(parsed?.host ?? url ?? "");
+  let isFile = $derived(parsed?.protocol === "file:");
+  let host = $derived(isFile ? "Local page" : (parsed?.host ?? url ?? ""));
   let domain = $derived(host.replace(/^www\./, ""));
   let path = $derived(parsed ? `${parsed.pathname}${parsed.search}`.replace(/^\/$/, "") : "");
 
@@ -178,7 +179,7 @@
     const mod = IS_MAC ? event.metaKey : event.ctrlKey;
     if (event.key === "Escape") {
       dismiss();
-    } else if (mod && event.key.toLowerCase() === "r") {
+    } else if (mod && event.key.toLowerCase() === "r" && !isFile) {
       event.preventDefault();
       remember = !remember;
     } else if (mod && event.key.toLowerCase() === "c") {
@@ -374,6 +375,7 @@
         {/if}
 
         <div class="foot">
+          {#if !isFile}
           <button
             type="button"
             class="switch"
@@ -384,6 +386,7 @@
             <span class="track" class:on={remember}><span class="thumb"></span></span>
             Always open {domain} here {MOD_LABEL}R
           </button>
+          {/if}
         </div>
 
         {#if error}

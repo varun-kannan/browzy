@@ -692,15 +692,43 @@
     color: var(--muted);
   }
 
+  /* Flat fields pressed into the card, instead of the system's glossy
+     menus. */
   .field input,
   .field select {
+    appearance: none;
+    -webkit-appearance: none;
     min-width: 0;
-    padding: 7px 9px;
+    height: 36px;
+    padding: 0 12px;
     border: 1px solid var(--line);
-    border-radius: 9px;
-    background: var(--paper);
+    border-radius: 10px;
+    background-color: var(--paper-deep);
+    box-shadow: inset 0 1px 3px rgba(5, 12, 18, 0.18);
     color: var(--ink);
-    font: 14px var(--sans, inherit);
+    font: 14px var(--sans);
+  }
+
+  .field select {
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23C9A04A' stroke-width='1.6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    cursor: pointer;
+  }
+
+  .field input::placeholder {
+    color: var(--muted);
+  }
+
+  .field input:focus,
+  .field select:focus {
+    border-color: var(--gold);
+    outline: none;
+  }
+
+  .check input {
+    accent-color: #c9a04a;
   }
 
   .editor-foot {

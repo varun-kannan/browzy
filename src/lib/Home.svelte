@@ -6,11 +6,29 @@
   import BrowserIcon from "$lib/BrowserIcon.svelte";
   import OrbitLogo from "$lib/OrbitLogo.svelte";
   import { PAPERS, chips, polar, relief } from "$lib/relief";
-  import type { Browser, Rule, Target } from "$lib/types";
+  import { IS_MAC, MOD_LABEL, type Browser, type Rule, type Target } from "$lib/types";
 
   let browsers = $state<Browser[]>([]);
   let rules = $state<Rule[]>([]);
   let error = $state("");
+  let isDefault = $state<boolean | null>(null);
+  let atLogin = $state(false);
+
+  const IS_WINDOWS = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+  const DEFAULT_HINT = IS_MAC
+    ? "Opens Desktop & Dock settings. Pick Browzy under Default web browser."
+    : IS_WINDOWS
+      ? "Opens Default apps. Pick Browzy for HTTP and HTTPS."
+      : "Makes Browzy the handler for web links.";
+
+  // The picker numbers only the browsers it shows.
+  let visible = $derived(browsers.filter((b) => !b.hidden));
+
+  /** A rule being added (previous is null) or edited. */
+  type Draft = { previous: string | null; domain: string } & Target;
+  let draft = $state<Draft | null>(null);
+  let draftError = $state("");
+  let draftBrowser = $derived(browsers.find((b) => b.id === draft?.browser));
 
   // The header's globe: a relief ring of our papers rising over a patterned sea.
   // Geometry is drawn around (0, 0) and moved into place, so the ring keeps
@@ -88,13 +106,89 @@
   async function refresh() {
     error = "";
     try {
-      [browsers, rules] = await Promise.all([
-        invoke<Browser[]>("list_browsers"),
+      [browsers, rules, isDefault, atLogin] = await Promise.all([
+        invoke<Browser[]>("list_browsers", { all: true }),
         invoke<Rule[]>("list_rules"),
+        invoke<boolean | null>("default_status"),
+        invoke<boolean>("get_login_item"),
       ]);
     } catch (e) {
       error = String(e);
     }
+  }
+
+  async function setDefault() {
+    try {
+      await invoke("make_default");
+      isDefault = await invoke<boolean | null>("default_status");
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function toggleLogin() {
+    try {
+      await invoke("set_login_item", { enabled: !atLogin });
+      atLogin = !atLogin;
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  function startAdd() {
+    const first = visible[0] ?? browsers[0];
+    draft = { previous: null, domain: "", browser: first?.id ?? "", profile: null, private: false };
+    draftError = "";
+  }
+
+  function startEdit(rule: Rule) {
+    draft = { previous: rule.domain, domain: rule.domain, ...rule.target };
+    draftError = "";
+  }
+
+  // A new browser may lack the chosen profile or a private mode.
+  function fitDraft() {
+    const d = draft;
+    if (!d) return;
+    const browser = browsers.find((b) => b.id === d.browser);
+    if (!browser?.profiles.some((p) => p.id === d.profile)) d.profile = null;
+    if (!browser?.supports_private) d.private = false;
+  }
+
+  async function saveDraft() {
+    if (!draft) return;
+    const { previous, domain, browser, profile } = draft;
+    try {
+      await invoke("save_rule", { domain, previous, target: { browser, profile, private: draft.private } });
+      draft = null;
+      await refresh();
+    } catch (e) {
+      draftError = String(e);
+    }
+  }
+
+  async function saveLayout(next: Browser[]) {
+    browsers = next;
+    try {
+      await invoke("set_browser_layout", {
+        order: next.map((b) => b.id),
+        hidden: next.filter((b) => b.hidden).map((b) => b.id),
+      });
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  function moveBrowser(index: number, step: number) {
+    const to = index + step;
+    if (to < 0 || to >= browsers.length) return;
+    const next = [...browsers];
+    [next[index], next[to]] = [next[to], next[index]];
+    saveLayout(next);
+  }
+
+  function toggleHidden(index: number) {
+    saveLayout(browsers.map((b, i) => (i === index ? { ...b, hidden: !b.hidden } : b)));
   }
 
   async function deleteRule(domain: string) {
@@ -109,15 +203,62 @@
   onMount(() => {
     refresh();
     const stopRules = listen("rules-changed", refresh);
+    const stopLogin = listen<boolean>("login-changed", ({ payload }) => (atLogin = payload));
     const stopFocus = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
       if (focused) refresh();
     });
     return () => {
       stopRules.then((unlisten) => unlisten());
+      stopLogin.then((unlisten) => unlisten());
       stopFocus.then((unlisten) => unlisten());
     };
   });
 </script>
+
+{#snippet editor(d: Draft)}
+  <form
+    class="editor paper"
+    onsubmit={(event) => {
+      event.preventDefault();
+      saveDraft();
+    }}
+  >
+    <span class="strip" class:private={d.private}></span>
+    <label class="field wide">
+      <span>Site</span>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input bind:value={d.domain} placeholder="github.com" autocapitalize="off" autocomplete="off" spellcheck="false" autofocus required />
+    </label>
+    <label class="field">
+      <span>Browser</span>
+      <select bind:value={d.browser} onchange={fitDraft}>
+        {#each browsers as b (b.id)}
+          <option value={b.id}>{b.name}</option>
+        {/each}
+      </select>
+    </label>
+    {#if draftBrowser && draftBrowser.profiles.length > 0}
+      <label class="field">
+        <span>Profile</span>
+        <select bind:value={d.profile}>
+          <option value={null}>Last used</option>
+          {#each draftBrowser.profiles as p (p.id)}
+            <option value={p.id}>{p.name}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
+    <div class="editor-foot">
+      {#if draftBrowser?.supports_private}
+        <label class="check"><input type="checkbox" bind:checked={d.private} /> Private window</label>
+      {/if}
+      <span class="grow"></span>
+      <button type="button" class="ghost" onclick={() => (draft = null)}>Cancel</button>
+      <button type="submit" class="primary">Save rule</button>
+    </div>
+    {#if draftError}<p class="error-inline" role="alert">{draftError}</p>{/if}
+  </form>
+{/snippet}
 
 <div class="window">
   <svg class="layer" width="100%" height="100%" aria-hidden="true">
@@ -133,9 +274,26 @@
       <OrbitLogo size={36} />
       <span>Browzy</span>
     </div>
-    <p class="how">
-      Set Browzy as your default browser in System Settings › Desktop &amp; Dock. Every link you click then comes here first.
-    </p>
+    <div class="setup">
+      <p class="status">
+        <span class="dot" class:on={isDefault}></span>
+        {#if isDefault}
+          Browzy is your default browser. Every link you click comes here first.
+        {:else if isDefault === false}
+          Browzy is not your default browser yet, so links skip it.
+        {:else}
+          Make Browzy your default browser so every link comes here first.
+        {/if}
+      </p>
+      {#if !isDefault}
+        <button type="button" class="primary" onclick={setDefault}>Set as default</button>
+        <p class="hint">{DEFAULT_HINT}</p>
+      {/if}
+      <button type="button" class="switch" role="switch" aria-checked={atLogin} onclick={toggleLogin}>
+        <span class="track" class:on={atLogin}><span class="thumb"></span></span>
+        Start at login
+      </button>
+    </div>
     <div class="side-waves">
       <svg width="100%" height="120" aria-hidden="true">
         <path d="M-10 40 C40 0 90 40 140 10 S220 -10 260 4 S340 20 400 0 V130 H-10Z" fill="url(#deep-waves)" />
@@ -218,15 +376,19 @@
           <h2 id="rules-heading">Rules</h2>
           <span class="hair"></span>
           <span class="count">{rules.length} {rules.length === 1 ? "site" : "sites"}</span>
+          <button type="button" class="add" onclick={startAdd} disabled={draft?.previous === null}>+ Add rule</button>
         </div>
-        {#if rules.length === 0}
+        {#if draft && draft.previous === null}
+          {@render editor(draft)}
+        {/if}
+        {#if rules.length === 0 && !draft}
           <div class="empty paper">
             <div>
               <p class="empty-title">No rules yet</p>
               <ol class="steps">
                 <li>Click any link and the picker opens.</li>
                 <li>Choose a browser and profile.</li>
-                <li>Turn on <strong>Always open here</strong> (⌘R) and that site skips the picker next time.</li>
+                <li>Turn on <strong>Always open here</strong> ({MOD_LABEL}R) and that site skips the picker next time.</li>
               </ol>
             </div>
           </div>
@@ -235,6 +397,9 @@
             {#each rules as rule (rule.domain)}
               {@const browser = browserOf(rule.target)}
               {@const profile = profileName(rule.target)}
+              {#if draft && draft.previous === rule.domain}
+                <li>{@render editor(draft)}</li>
+              {:else}
               <li class="rule-card paper">
                 <span class="strip" class:private={rule.target.private}></span>
                 <span class="monogram" aria-hidden="true">{rule.domain.slice(0, 1)}</span>
@@ -252,10 +417,14 @@
                     {#if rule.target.private}<span class="badge">private</span>{/if}
                   </div>
                 </div>
+                <button type="button" class="remove edit" aria-label="Edit rule for {rule.domain}" onclick={() => startEdit(rule)}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" /></svg>
+                </button>
                 <button type="button" class="remove" aria-label="Remove rule for {rule.domain}" onclick={() => deleteRule(rule.domain)}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
                 </button>
               </li>
+              {/if}
             {/each}
           </ul>
         {/if}
@@ -269,8 +438,9 @@
         </div>
         <ul class="tiles">
           {#each browsers as browser, i (browser.id)}
-            <li class="tile paper">
-              {#if i < 9}<span class="key" title="Press {i + 1} in the picker">{i + 1}</span>{/if}
+            {@const key = visible.findIndex((b) => b.id === browser.id)}
+            <li class="tile paper" class:dim={browser.hidden}>
+              {#if key >= 0 && key < 9}<span class="key" title="Press {key + 1} in the picker">{key + 1}</span>{/if}
               <span class="icon"><BrowserIcon id={browser.id} name={browser.name} size={52} /></span>
               <div class="tile-name">{browser.name}</div>
               <div class="sub">{profileCount(browser)}</div>
@@ -282,6 +452,23 @@
                   {#if browser.supports_private}<span class="badge">private</span>{/if}
                 </div>
               {/if}
+              <div class="tile-tools">
+                <button type="button" aria-label="Move {browser.name} earlier" disabled={i === 0} onclick={() => moveBrowser(i, -1)}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                </button>
+                <button
+                  type="button"
+                  class="eye"
+                  aria-pressed={!browser.hidden}
+                  aria-label="{browser.hidden ? 'Show' : 'Hide'} {browser.name} in the picker"
+                  onclick={() => toggleHidden(i)}
+                >
+                  {browser.hidden ? "Hidden" : "Shown"}
+                </button>
+                <button type="button" aria-label="Move {browser.name} later" disabled={i === browsers.length - 1} onclick={() => moveBrowser(i, 1)}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                </button>
+              </div>
             </li>
           {/each}
         </ul>
@@ -348,13 +535,223 @@
     font: 24px var(--serif);
   }
 
-  .how {
+  .setup {
     position: relative;
-    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
     padding-top: 14px;
     border-top: 1px solid #6e5a2c;
+  }
+
+  .status,
+  .hint {
+    margin: 0;
     font: 12px/1.6 var(--mono);
     color: #a9b6c2;
+  }
+
+  .hint {
+    margin-top: -4px;
+    font-size: 11px;
+    color: #7f8f9c;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 4px;
+    border-radius: 50%;
+    background: #d9412b;
+    vertical-align: 1px;
+  }
+
+  .dot.on {
+    background: #8fa58c;
+  }
+
+  button {
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+
+  .primary {
+    padding: 7px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: #c9a04a;
+    color: #2a1e06;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px -3px rgba(5, 12, 18, 0.6);
+  }
+
+  .primary:hover {
+    background: #d6af5c;
+  }
+
+  .ghost {
+    padding: 7px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #f2eedf;
+    font-size: 13px;
+  }
+
+  .track {
+    position: relative;
+    flex: none;
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    background: #4a5a66;
+    transition: background 0.15s;
+  }
+
+  .track.on {
+    background: #8fa58c;
+  }
+
+  .thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: #f2eedf;
+    transition: left 0.15s;
+  }
+
+  .track.on .thumb {
+    left: 17px;
+    background: #c9a04a;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #2d5f86;
+    outline-offset: 2px;
+  }
+
+  .add {
+    padding: 4px 10px;
+    border: 1px solid var(--gold);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--gold-deep);
+    font: 11px var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 16px 16px 14px 24px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .field.wide,
+  .editor-foot,
+  .error-inline {
+    grid-column: 1 / -1;
+  }
+
+  .field span {
+    font: 10px var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* Flat fields pressed into the card, instead of the system's glossy
+     menus. */
+  .field input,
+  .field select {
+    appearance: none;
+    -webkit-appearance: none;
+    min-width: 0;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background-color: var(--paper-deep);
+    box-shadow: inset 0 1px 3px rgba(5, 12, 18, 0.18);
+    color: var(--ink);
+    font: 14px var(--sans);
+  }
+
+  .field select {
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23C9A04A' stroke-width='1.6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    cursor: pointer;
+  }
+
+  .field input::placeholder {
+    color: var(--muted);
+  }
+
+  .field input:focus,
+  .field select:focus {
+    border-color: var(--gold);
+    outline: none;
+  }
+
+  .check input {
+    accent-color: #c9a04a;
+  }
+
+  .editor-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .error-inline {
+    margin: 0;
+    font-size: 12px;
+    color: var(--vermilion);
   }
 
   .side-waves {
@@ -587,6 +984,12 @@
     border-color: var(--vermilion);
   }
 
+  .remove.edit:hover,
+  .remove.edit:focus-visible {
+    color: var(--ocean-text);
+    border-color: var(--ocean-text);
+  }
+
   .empty {
     padding: 18px 20px;
     font-size: 13px;
@@ -648,6 +1051,42 @@
     margin-bottom: 8px;
     line-height: 0;
     filter: drop-shadow(0 6px 8px rgba(6, 16, 9, 0.35));
+  }
+
+  .tile.dim > :not(.tile-tools) {
+    opacity: 0.45;
+  }
+
+  .tile-tools {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 10px;
+  }
+
+  .tile-tools button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-soft);
+  }
+
+  .tile-tools .eye {
+    font: 10px var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .tile-tools .eye[aria-pressed="false"] {
+    border-color: var(--vermilion);
+    color: var(--vermilion);
   }
 
   .tile-name {

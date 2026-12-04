@@ -1,16 +1,10 @@
 use crate::browsers::{Engine, Installed};
 use std::ffi::OsString;
-use std::process::Command;
 use url::Url;
 
-/// Arguments for `/usr/bin/open`. Built as a list and never joined into a
-/// shell string, so nothing in a URL or profile name can become a command.
-pub fn open_args(
-    browser: &Installed,
-    profile: Option<&str>,
-    private: bool,
-    url: &Url,
-) -> Result<Vec<OsString>, String> {
+/// Refuses a profile or private window the browser can't do, before any
+/// program is started.
+pub fn check(browser: &Installed, profile: Option<&str>, private: bool) -> Result<(), String> {
     if private && !browser.supports_private {
         return Err(format!("{} has no private mode", browser.name));
     }
@@ -22,10 +16,39 @@ pub fn open_args(
             return Err(format!("{} has no profile \"{p}\"", browser.name));
         }
     }
+    Ok(())
+}
 
+/// The browser's own flags for a profile and a private window.
+fn browser_flags(browser: &Installed, profile: Option<&str>, private: bool) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::new();
-    // Dia's profile is focused separately (see `open`), so its link is
-    // handed over like a plain browser's.
+    match (browser.engine, profile) {
+        (Engine::Chromium, Some(p)) => args.push(format!("--profile-directory={p}").into()),
+        (Engine::Gecko, Some(p)) => args.extend(["-P".into(), p.into()]),
+        _ => {}
+    }
+    if private {
+        if let Some(flag) = &browser.private_flag {
+            args.push(flag.into());
+        }
+    }
+    args
+}
+
+/// macOS: arguments for `/usr/bin/open`. Built as a list and never joined
+/// into a shell string, so nothing in a URL or profile name can become a
+/// command.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn open_args(
+    browser: &Installed,
+    profile: Option<&str>,
+    private: bool,
+    url: &Url,
+) -> Result<Vec<OsString>, String> {
+    check(browser, profile, private)?;
+    let mut args: Vec<OsString> = Vec::new();
+    // Dia's profile is focused separately, so its link is handed over like
+    // a plain browser's.
     if matches!(browser.engine, Engine::Plain | Engine::Dia) {
         args.extend(["-a".into(), browser.app_path.clone().into_os_string()]);
         args.push(url.as_str().into());
@@ -40,42 +63,26 @@ pub fn open_args(
         browser.app_path.clone().into_os_string(),
         "--args".into(),
     ]);
-    match (browser.engine, profile) {
-        (Engine::Chromium, Some(p)) => args.push(format!("--profile-directory={p}").into()),
-        (Engine::Gecko, Some(p)) => args.extend(["-P".into(), p.into()]),
-        _ => {}
-    }
-    if private {
-        if let Some(flag) = &browser.private_flag {
-            args.push(flag.into());
-        }
-    }
+    args.extend(browser_flags(browser, profile, private));
     args.push(url.as_str().into());
     Ok(args)
 }
 
-pub fn open(
+/// Windows and Linux: arguments for running the browser program itself.
+/// A running browser passes them to its open window. Any arguments from a
+/// Linux desktop entry come first.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn direct_args(
     browser: &Installed,
     profile: Option<&str>,
     private: bool,
     url: &Url,
-) -> Result<(), String> {
-    let args = open_args(browser, profile, private, url)?;
-    if let (Engine::Dia, Some(p)) = (browser.engine, profile) {
-        crate::dia::focus_profile(p)?;
-    }
-    if browser.engine == Engine::Dia && private {
-        return crate::dia::open_private(url.as_str());
-    }
-    let status = Command::new("/usr/bin/open")
-        .args(&args)
-        .status()
-        .map_err(|e| format!("could not start {}: {e}", browser.name))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("{} did not open the link", browser.name))
-    }
+) -> Result<Vec<OsString>, String> {
+    check(browser, profile, private)?;
+    let mut args: Vec<OsString> = browser.command.iter().map(OsString::from).collect();
+    args.extend(browser_flags(browser, profile, private));
+    args.push(url.as_str().into());
+    Ok(args)
 }
 
 #[cfg(test)]
@@ -85,18 +92,17 @@ mod tests {
     use std::path::PathBuf;
 
     fn browser(engine: Engine, private_flag: Option<&str>) -> Installed {
-        Installed {
-            id: "b".into(),
-            name: "Browser".into(),
-            app_path: PathBuf::from("/Applications/Browser.app"),
+        Installed::new(
+            "b",
+            "Browser",
             engine,
-            private_flag: private_flag.map(str::to_string),
-            supports_private: private_flag.is_some(),
-            profiles: vec![Profile {
+            private_flag,
+            PathBuf::from("/Applications/Browser.app"),
+            vec![Profile {
                 id: "Profile 2".into(),
                 name: "Work".into(),
             }],
-        }
+        )
     }
 
     fn url() -> Url {
@@ -166,6 +172,25 @@ mod tests {
             open_args(&browser(Engine::Chromium, Some("--incognito")), None, true, &url()).unwrap(),
         );
         assert_eq!(args.last().unwrap(), "https://example.com/a%20b?q=1");
+    }
+
+    #[test]
+    fn direct_launch_puts_desktop_entry_arguments_first() {
+        let mut b = browser(Engine::Gecko, Some("-private-window"));
+        b.app_path = PathBuf::from("/usr/bin/flatpak");
+        b.command = vec!["run".into(), "org.mozilla.firefox".into()];
+        let args = strings(direct_args(&b, None, true, &url()).unwrap());
+        assert_eq!(
+            args,
+            ["run", "org.mozilla.firefox", "-private-window", "https://example.com/a%20b?q=1"]
+        );
+    }
+
+    #[test]
+    fn direct_launch_passes_the_chromium_profile() {
+        let b = browser(Engine::Chromium, Some("--incognito"));
+        let args = strings(direct_args(&b, Some("Profile 2"), false, &url()).unwrap());
+        assert_eq!(args, ["--profile-directory=Profile 2", "https://example.com/a%20b?q=1"]);
     }
 
     #[test]

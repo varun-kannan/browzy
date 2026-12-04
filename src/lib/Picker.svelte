@@ -4,7 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import BrowserIcon from "$lib/BrowserIcon.svelte";
-  import type { Browser, Pick, Profile } from "$lib/types";
+  import { IS_MAC, MOD_LABEL, type Browser, type Pick, type Profile } from "$lib/types";
   import { PAPERS, PAPER_CHIPS_FAR, PAPER_CHIPS_NEAR, chips, relief, stack } from "$lib/relief";
 
   // The pointer sits on the sphere; keep in step with ARC_CENTER in
@@ -68,7 +68,8 @@
       return null;
     }
   });
-  let host = $derived(parsed?.host ?? url ?? "");
+  let isFile = $derived(parsed?.protocol === "file:");
+  let host = $derived(isFile ? "Local page" : (parsed?.host ?? url ?? ""));
   let domain = $derived(host.replace(/^www\./, ""));
   let path = $derived(parsed ? `${parsed.pathname}${parsed.search}`.replace(/^\/$/, "") : "");
 
@@ -175,22 +176,24 @@
   function onKey(event: KeyboardEvent) {
     if (!url) return;
     const digit = /^Digit([1-9])$/.exec(event.code);
+    const mod = IS_MAC ? event.metaKey : event.ctrlKey;
     if (event.key === "Escape") {
       dismiss();
-    } else if (event.metaKey && event.key.toLowerCase() === "r") {
+    } else if (mod && event.key.toLowerCase() === "r" && !isFile) {
+      event.preventDefault();
       remember = !remember;
-    } else if (event.metaKey && event.key.toLowerCase() === "c") {
+    } else if (mod && event.key.toLowerCase() === "c") {
       copy();
-    } else if (digit && !event.metaKey) {
+    } else if (digit && !mod) {
       const index = Number(digit[1]) - 1;
       if (index < browsers.length) selected = index;
-    } else if (event.key === "ArrowLeft") {
-      moveBrowser(-1);
-    } else if (event.key === "ArrowRight") {
-      moveBrowser(1);
     } else if (event.key === "ArrowUp") {
-      moveProfile(-1);
+      moveBrowser(-1);
     } else if (event.key === "ArrowDown") {
+      moveBrowser(1);
+    } else if (event.key === "ArrowLeft") {
+      moveProfile(-1);
+    } else if (event.key === "ArrowRight") {
       moveProfile(1);
     } else if (event.key === "Enter") {
       open(current, profile, event.shiftKey);
@@ -303,8 +306,8 @@
       <span>{host}</span>
     </div>
     <div class="legend bottom">
-      <span>←→ browser</span>
-      <span>↑↓ profile · esc</span>
+      <span>↑↓ browser</span>
+      <span>←→ profile · esc</span>
     </div>
 
     {#each discs as disc, i (disc.browser.id)}
@@ -372,6 +375,7 @@
         {/if}
 
         <div class="foot">
+          {#if !isFile}
           <button
             type="button"
             class="switch"
@@ -380,8 +384,9 @@
             onclick={() => (remember = !remember)}
           >
             <span class="track" class:on={remember}><span class="thumb"></span></span>
-            Always open {domain} here ⌘R
+            Always open {domain} here {MOD_LABEL}R
           </button>
+          {/if}
         </div>
 
         {#if error}

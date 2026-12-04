@@ -4,5 +4,23 @@
 <dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Browzy opens links in the Dia profile you pick.</string>
+	<!-- macOS only offers apps that open web pages as well as web links in
+	     its Default web browser list. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>HTML document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.html</string>
+				<string>public.xhtml</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

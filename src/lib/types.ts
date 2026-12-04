@@ -11,3 +11,6 @@ export type Browser = {
 export type Target = { browser: string; profile: string | null; private: boolean };
 
 export type Rule = { domain: string; target: Target };
+
+/** A link waiting in the picker; `flipped` means the ring opens leftward. */
+export type Pick = { url: string; flipped: boolean };

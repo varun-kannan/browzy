@@ -13,12 +13,19 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, State, WebviewWindow, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 
+/// A link waiting for a choice, and whether the picker opened mirrored.
+#[derive(Clone, serde::Serialize)]
+struct Pick {
+    url: String,
+    flipped: bool,
+}
+
 /// The link waiting for a choice. The window may not be loaded yet when a
 /// link arrives at startup, so it asks for this once it is ready.
 #[derive(Default)]
-struct Pending(Mutex<Option<String>>);
+struct Pending(Mutex<Option<Pick>>);
 
-fn set_pending(app: &AppHandle, value: Option<String>) {
+fn set_pending(app: &AppHandle, value: Option<Pick>) {
     if let Ok(mut pending) = app.state::<Pending>().0.lock() {
         *pending = value;
     }
@@ -47,10 +54,11 @@ fn show_home(app: &AppHandle) {
     }
 }
 
-fn place_at_cursor(app: &AppHandle, window: &WebviewWindow) {
+/// Moves the picker to the pointer and says whether it opens mirrored.
+fn place_at_cursor(app: &AppHandle, window: &WebviewWindow) -> bool {
     let Ok(cursor) = app.cursor_position() else {
         let _ = window.center();
-        return;
+        return false;
     };
     let monitor = app.monitor_from_point(cursor.x, cursor.y).ok().flatten();
     let scale = monitor.as_ref().map_or(1.0, |m| m.scale_factor());
@@ -64,16 +72,22 @@ fn place_at_cursor(app: &AppHandle, window: &WebviewWindow) {
             bottom: top + f64::from(work.size.height),
         }
     });
-    let (x, y) = place::picker_origin((cursor.x, cursor.y), scale, area.as_ref());
-    let _ = window.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    let spot = place::picker_origin((cursor.x, cursor.y), scale, area.as_ref());
+    let _ = window.set_position(PhysicalPosition::new(spot.x.round() as i32, spot.y.round() as i32));
+    spot.flipped
 }
 
-fn show_picker(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("picker") {
-        place_at_cursor(app, &window);
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+/// Places the picker before telling it about the link, so it draws the
+/// right way round, then shows it.
+fn show_picker(app: &AppHandle, url: String) {
+    let Some(window) = app.get_webview_window("picker") else {
+        return;
+    };
+    let pick = Pick { flipped: place_at_cursor(app, &window), url };
+    set_pending(app, Some(pick.clone()));
+    let _ = app.emit_to("picker", "pick", pick);
+    let _ = window.show();
+    let _ = window.set_focus();
 }
 
 fn hide_picker(app: &AppHandle) {
@@ -96,13 +110,11 @@ fn handle_link(app: &AppHandle, raw: &str) {
             }
         }
     }
-    set_pending(app, Some(url.to_string()));
-    let _ = app.emit_to("picker", "pick", url.as_str());
-    show_picker(app);
+    show_picker(app, url.to_string());
 }
 
 #[tauri::command]
-fn get_pending(state: State<Pending>) -> Option<String> {
+fn get_pending(state: State<Pending>) -> Option<Pick> {
     state.0.lock().ok().and_then(|pending| pending.clone())
 }
 

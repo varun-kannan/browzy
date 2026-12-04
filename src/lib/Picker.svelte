@@ -4,7 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import BrowserIcon from "$lib/BrowserIcon.svelte";
-  import type { Browser, Profile } from "$lib/types";
+  import type { Browser, Pick, Profile } from "$lib/types";
   import { GREENS, MOSS_FAR, MOSS_NEAR, chips, relief, stack } from "$lib/relief";
 
   // The pointer sits on the sphere; keep in step with ARC_CENTER in
@@ -51,6 +51,7 @@
   const RULER = Array.from({ length: 59 }, (_, i) => ({ y: 8 + i * 8, long: i % 5 === 0 }));
 
   let url = $state<string | null>(null);
+  let flipped = $state(false);
   let browsers = $state<Browser[]>([]);
   let selected = $state(0);
   let profileChoice = $state<Record<string, number>>({});
@@ -113,8 +114,9 @@
     }
   }
 
-  function showLink(next: string | null) {
-    url = next;
+  function showLink(next: Pick | null) {
+    url = next?.url ?? null;
+    flipped = next?.flipped ?? false;
     remember = false;
     copied = false;
     error = "";
@@ -201,9 +203,9 @@
   onMount(() => {
     // Listen before asking: a link that lands between the two calls is
     // either already pending or arrives as an event, never lost.
-    const stopPick = listen<string>("pick", (event) => showLink(event.payload));
+    const stopPick = listen<Pick>("pick", (event) => showLink(event.payload));
     stopPick
-      .then(() => invoke<string | null>("get_pending"))
+      .then(() => invoke<Pick | null>("get_pending"))
       .then(showLink)
       .catch((e) => (error = String(e)));
 
@@ -222,7 +224,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if url}
-  <div class="card" style="width: {WIDTH}px; height: {HEIGHT}px">
+  <div class="card" class:flipped style="width: {WIDTH}px; height: {HEIGHT}px">
     <svg class="layer" width={WIDTH} height={HEIGHT} aria-hidden="true">
       <defs>
         <radialGradient id="pond" gradientUnits="userSpaceOnUse" cx={CENTER.x} cy={CENTER.y} r={POND_RADIUS}>
@@ -237,6 +239,8 @@
           <feDropShadow dx="2" dy="4" stdDeviation="3" flood-color="#0B1A10" flood-opacity="0.5" />
         </filter>
       </defs>
+      <!-- Mirrored near the right screen edge, so the ring opens leftward. -->
+      <g transform={flipped ? `translate(${WIDTH} 0) scale(-1 1)` : undefined}>
       <rect width={WIDTH} height={HEIGHT} filter="url(#fibre)" opacity="0.5" />
       <rect width={WIDTH} height={HEIGHT} filter="url(#grain)" opacity="0.35" />
 
@@ -291,6 +295,7 @@
       <ellipse cx={CENTER.x + 6} cy={CENTER.y + 22} rx="22" ry="6" fill="#0B1A10" opacity="0.45" />
       <circle cx={CENTER.x} cy={CENTER.y} r="24" fill="url(#sphere)" />
       <ellipse cx={CENTER.x - 8} cy={CENTER.y - 10} rx="7.5" ry="5" fill="#FFFFFF" opacity="0.55" />
+      </g>
     </svg>
     <div class="legend top">
       <span>Orbit · {String(browsers.length).padStart(2, "0")}</span>
@@ -306,7 +311,7 @@
         type="button"
         class="disc"
         class:active={i === selected}
-        style="left: {disc.x}px; top: {disc.y}px"
+        style="left: {flipped ? WIDTH - disc.x : disc.x}px; top: {disc.y}px"
         aria-label="{disc.browser.name}{i < 9 ? `, key ${i + 1}` : ''}"
         aria-pressed={i === selected}
         onclick={() => (selected = i)}
@@ -316,7 +321,7 @@
         {#if i < 9}<span class="key">{i + 1}</span>{/if}
         <span
           class="tag"
-          style="left: calc(50% + {i === selected ? 50 : 36}px)"
+          style="{flipped ? 'right' : 'left'}: calc(50% + {i === selected ? 50 : 36}px)"
         >
           {disc.browser.name}
         </span>
@@ -501,6 +506,27 @@
   .disc.active .tag {
     opacity: 1;
     transform: translate(0, -50%) scale(1);
+  }
+
+  .flipped .tag {
+    transform: translate(8px, -50%) scale(0.6);
+    transform-origin: right center;
+  }
+
+  .flipped .disc:hover .tag,
+  .flipped .disc:focus-visible .tag,
+  .flipped .disc.active .tag {
+    transform: translate(0, -50%) scale(1);
+  }
+
+  .flipped .legend {
+    right: auto;
+    left: 28px;
+  }
+
+  .flipped .pill {
+    right: auto;
+    left: 20px;
   }
 
   .disc:focus-visible {

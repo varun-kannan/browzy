@@ -1,3 +1,4 @@
+use crate::browsers::Installed;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use url::Url;
@@ -20,6 +21,13 @@ pub struct Rule {
 pub struct Config {
     #[serde(default)]
     pub rules: Vec<Rule>,
+    /// Browser ids in the order the user arranged them. Browsers not listed
+    /// follow in catalog order.
+    #[serde(default)]
+    pub order: Vec<String>,
+    /// Browser ids the picker leaves out.
+    #[serde(default)]
+    pub hidden: Vec<String>,
 }
 
 impl Config {
@@ -58,6 +66,48 @@ impl Config {
     }
 }
 
+impl Config {
+    /// Puts browsers in the user's order and marks the hidden ones. The
+    /// picker passes `with_hidden: false` to leave those out.
+    pub fn arrange(&self, mut browsers: Vec<Installed>, with_hidden: bool) -> Vec<Installed> {
+        let rank = |id: &str| self.order.iter().position(|o| o == id).unwrap_or(usize::MAX);
+        // A stable sort keeps catalog order for browsers the user never moved.
+        browsers.sort_by_key(|b| rank(&b.id));
+        for b in &mut browsers {
+            b.hidden = self.hidden.contains(&b.id);
+        }
+        if !with_hidden {
+            browsers.retain(|b| !b.hidden);
+        }
+        browsers
+    }
+}
+
+/// Turns what someone typed into a rule's domain: a bare host, or the host
+/// of a pasted link, lower case and without a leading `www.`.
+pub fn normalize_domain(input: &str) -> Result<String, String> {
+    let input = input.trim();
+    let invalid = || format!("\"{input}\" is not a domain");
+    if input.is_empty() || input.contains(char::is_whitespace) {
+        return Err(invalid());
+    }
+    let with_scheme = if input.contains("://") {
+        input.to_string()
+    } else {
+        format!("https://{input}")
+    };
+    let url = Url::parse(&with_scheme).map_err(|_| invalid())?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(invalid());
+    }
+    let host = url.host_str().ok_or_else(invalid)?.trim_end_matches('.');
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    if host.is_empty() || !(host.contains('.') || host == "localhost") {
+        return Err(invalid());
+    }
+    Ok(host.to_string())
+}
+
 fn covers(domain: &str, host: &str) -> bool {
     host == domain
         || host
@@ -86,6 +136,8 @@ mod tests {
 
     fn config(domains: &[(&str, &str)]) -> Config {
         Config {
+            order: Vec::new(),
+            hidden: Vec::new(),
             rules: domains
                 .iter()
                 .map(|(d, b)| Rule {
@@ -160,5 +212,46 @@ mod tests {
         c.save(&path).unwrap();
         assert_eq!(Config::load(&path).rules, c.rules);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn normalizes_typed_domains_and_pasted_links() {
+        assert_eq!(normalize_domain(" GitHub.com ").unwrap(), "github.com");
+        assert_eq!(normalize_domain("www.example.com").unwrap(), "example.com");
+        assert_eq!(normalize_domain("https://docs.rs/url/latest?x=1").unwrap(), "docs.rs");
+        assert_eq!(normalize_domain("localhost:3000").unwrap(), "localhost");
+    }
+
+    #[test]
+    fn refuses_things_that_are_not_domains() {
+        for bad in ["", "not a domain", "intranet", "ftp://example.com", "javascript:alert(1)", "*"] {
+            assert!(normalize_domain(bad).is_err(), "{bad} should be refused");
+        }
+    }
+
+    fn installed(id: &str) -> Installed {
+        Installed::new(id, id, crate::browsers::Engine::Plain, None, std::path::PathBuf::new(), Vec::new())
+    }
+
+    #[test]
+    fn arranges_browsers_in_the_saved_order_then_catalog_order() {
+        let mut c = config(&[]);
+        c.order = vec!["firefox".into(), "safari".into()];
+        let ids: Vec<String> = c
+            .arrange(vec![installed("chrome"), installed("safari"), installed("edge"), installed("firefox")], true)
+            .into_iter()
+            .map(|b| b.id)
+            .collect();
+        assert_eq!(ids, ["firefox", "safari", "chrome", "edge"]);
+    }
+
+    #[test]
+    fn hidden_browsers_are_marked_or_left_out() {
+        let mut c = config(&[]);
+        c.hidden = vec!["edge".into()];
+        let all = c.arrange(vec![installed("chrome"), installed("edge")], true);
+        assert!(all[1].hidden && !all[0].hidden);
+        let shown = c.arrange(vec![installed("chrome"), installed("edge")], false);
+        assert_eq!(shown.len(), 1);
     }
 }

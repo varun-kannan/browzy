@@ -6,126 +6,10 @@ use std::path::{Path, PathBuf};
 pub enum Engine {
     Chromium,
     Gecko,
-    /// Dia: profiles through AppleScript, links handed over normally.
+    /// Dia (macOS only): profiles through AppleScript, links handed over normally.
     Dia,
     Plain,
 }
-
-struct Known {
-    id: &'static str,
-    name: &'static str,
-    app: &'static str,
-    engine: Engine,
-    /// Folder under ~/Library/Application Support that holds `Local State`
-    /// (Chromium) or `profiles.ini` (Gecko).
-    data_dir: Option<&'static str>,
-    private_flag: Option<&'static str>,
-}
-
-const fn chromium(
-    id: &'static str,
-    name: &'static str,
-    app: &'static str,
-    data_dir: &'static str,
-) -> Known {
-    Known {
-        id,
-        name,
-        app,
-        engine: Engine::Chromium,
-        data_dir: Some(data_dir),
-        private_flag: Some("--incognito"),
-    }
-}
-
-const fn gecko(
-    id: &'static str,
-    name: &'static str,
-    app: &'static str,
-    data_dir: Option<&'static str>,
-    private_flag: Option<&'static str>,
-) -> Known {
-    Known {
-        id,
-        name,
-        app,
-        engine: Engine::Gecko,
-        data_dir,
-        private_flag,
-    }
-}
-
-const fn plain(id: &'static str, name: &'static str, app: &'static str) -> Known {
-    Known {
-        id,
-        name,
-        app,
-        engine: Engine::Plain,
-        data_dir: None,
-        private_flag: None,
-    }
-}
-
-// Data folders for Chrome and Brave were checked on a real Mac; the rest
-// follow each vendor's usual layout and are unconfirmed. A wrong folder only
-// hides profiles: the browser still appears and opens links.
-const KNOWN: &[Known] = &[
-    chromium("chrome", "Chrome", "Google Chrome.app", "Google/Chrome"),
-    chromium("chrome-beta", "Chrome Beta", "Google Chrome Beta.app", "Google/Chrome Beta"),
-    chromium("chrome-dev", "Chrome Dev", "Google Chrome Dev.app", "Google/Chrome Dev"),
-    chromium("chrome-canary", "Chrome Canary", "Google Chrome Canary.app", "Google/Chrome Canary"),
-    chromium("chromium", "Chromium", "Chromium.app", "Chromium"),
-    Known {
-        private_flag: Some("--inprivate"),
-        ..chromium("edge", "Edge", "Microsoft Edge.app", "Microsoft Edge")
-    },
-    Known {
-        private_flag: Some("--inprivate"),
-        ..chromium("edge-beta", "Edge Beta", "Microsoft Edge Beta.app", "Microsoft Edge Beta")
-    },
-    Known {
-        private_flag: Some("--inprivate"),
-        ..chromium("edge-dev", "Edge Dev", "Microsoft Edge Dev.app", "Microsoft Edge Dev")
-    },
-    chromium("brave", "Brave", "Brave Browser.app", "BraveSoftware/Brave-Browser"),
-    chromium("brave-beta", "Brave Beta", "Brave Browser Beta.app", "BraveSoftware/Brave-Browser-Beta"),
-    chromium("brave-nightly", "Brave Nightly", "Brave Browser Nightly.app", "BraveSoftware/Brave-Browser-Nightly"),
-    chromium("vivaldi", "Vivaldi", "Vivaldi.app", "Vivaldi"),
-    Known {
-        private_flag: Some("--private"),
-        ..chromium("opera", "Opera", "Opera.app", "com.operasoftware.Opera")
-    },
-    Known {
-        private_flag: Some("--private"),
-        ..chromium("opera-gx", "Opera GX", "Opera GX.app", "com.operasoftware.OperaGX")
-    },
-    Known {
-        id: "dia",
-        name: "Dia",
-        app: "Dia.app",
-        engine: Engine::Dia,
-        data_dir: None,
-        private_flag: None,
-    },
-    chromium("arc", "Arc", "Arc.app", "Arc/User Data"),
-    chromium("comet", "Comet", "Comet.app", "Comet"),
-    chromium("thorium", "Thorium", "Thorium.app", "Thorium"),
-    chromium("helium", "Helium", "Helium.app", "net.imput.helium"),
-    chromium("yandex", "Yandex", "Yandex.app", "Yandex/YandexBrowser"),
-    gecko("firefox", "Firefox", "Firefox.app", Some("Firefox"), Some("-private-window")),
-    gecko("firefox-dev", "Firefox Developer Edition", "Firefox Developer Edition.app", Some("Firefox"), Some("-private-window")),
-    gecko("firefox-nightly", "Firefox Nightly", "Firefox Nightly.app", Some("Firefox"), Some("-private-window")),
-    gecko("zen", "Zen", "Zen.app", Some("zen"), Some("-private-window")),
-    gecko("librewolf", "LibreWolf", "LibreWolf.app", Some("librewolf"), Some("-private-window")),
-    gecko("waterfox", "Waterfox", "Waterfox.app", Some("Waterfox"), Some("-private-window")),
-    gecko("floorp", "Floorp", "Floorp.app", Some("Floorp"), Some("-private-window")),
-    gecko("mullvad", "Mullvad Browser", "Mullvad Browser.app", None, None),
-    gecko("tor", "Tor Browser", "Tor Browser.app", None, None),
-    plain("safari", "Safari", "Safari.app"),
-    plain("safari-tp", "Safari Technology Preview", "Safari Technology Preview.app"),
-    plain("orion", "Orion", "Orion.app"),
-    plain("duckduckgo", "DuckDuckGo", "DuckDuckGo.app"),
-];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Profile {
@@ -139,47 +23,58 @@ pub struct Profile {
 pub struct Installed {
     pub id: String,
     pub name: String,
+    /// The .app bundle on macOS, the program to run on Windows and Linux.
     #[serde(skip)]
     pub app_path: PathBuf,
+    /// Linux only: arguments from the desktop entry that come before ours,
+    /// such as `run org.mozilla.firefox` for a Flatpak.
+    #[serde(skip)]
+    pub command: Vec<String>,
+    /// Linux only: the desktop entry's icon name or path.
+    #[serde(skip)]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub icon: Option<String>,
     pub engine: Engine,
     #[serde(skip)]
     pub private_flag: Option<String>,
     pub supports_private: bool,
     pub profiles: Vec<Profile>,
+    /// Hidden from the picker by the user; Home still lists it.
+    pub hidden: bool,
 }
 
+/// Every supported browser found on this computer, in catalog order.
 pub fn discover(home: &Path) -> Vec<Installed> {
-    let app_dirs = [PathBuf::from("/Applications"), home.join("Applications")];
-    let support = home.join("Library/Application Support");
-    KNOWN
-        .iter()
-        .filter_map(|known| {
-            let app_path = app_dirs
-                .iter()
-                .map(|dir| dir.join(known.app))
-                .find(|path| path.exists())?;
-            let profiles = match known.engine {
-                Engine::Dia => crate::dia::profiles(),
-                _ => known
-                    .data_dir
-                    .map(|dir| read_profiles(known.engine, &support.join(dir)))
-                    .unwrap_or_default(),
-            };
-            Some(Installed {
-                id: known.id.to_string(),
-                name: known.name.to_string(),
-                app_path,
-                engine: known.engine,
-                private_flag: known.private_flag.map(str::to_string),
-                // Dia's private window comes from its menu, not a flag.
-                supports_private: known.private_flag.is_some() || known.engine == Engine::Dia,
-                profiles,
-            })
-        })
-        .collect()
+    crate::platform::discover(home)
 }
 
-fn read_profiles(engine: Engine, dir: &Path) -> Vec<Profile> {
+impl Installed {
+    pub fn new(
+        id: &str,
+        name: &str,
+        engine: Engine,
+        private_flag: Option<&str>,
+        app_path: PathBuf,
+        profiles: Vec<Profile>,
+    ) -> Installed {
+        Installed {
+            id: id.to_string(),
+            name: name.to_string(),
+            app_path,
+            command: Vec::new(),
+            icon: None,
+            engine,
+            private_flag: private_flag.map(str::to_string),
+            // Dia's private window comes from its menu, not a flag.
+            supports_private: private_flag.is_some() || engine == Engine::Dia,
+            profiles,
+            hidden: false,
+        }
+    }
+}
+
+/// Profiles from a Chromium `Local State` or Gecko `profiles.ini` folder.
+pub fn read_profiles(engine: Engine, dir: &Path) -> Vec<Profile> {
     let read = |file: &str| std::fs::read_to_string(dir.join(file)).ok();
     match engine {
         Engine::Chromium => read("Local State")

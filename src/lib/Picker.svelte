@@ -4,7 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import BrowserIcon from "$lib/BrowserIcon.svelte";
-  import type { Browser, Pick, Profile } from "$lib/types";
+  import { IS_MAC, MOD_LABEL, type Browser, type Pick, type Profile } from "$lib/types";
   import { PAPERS, PAPER_CHIPS_FAR, PAPER_CHIPS_NEAR, chips, relief, stack } from "$lib/relief";
 
   // The pointer sits on the sphere; keep in step with ARC_CENTER in
@@ -175,13 +175,15 @@
   function onKey(event: KeyboardEvent) {
     if (!url) return;
     const digit = /^Digit([1-9])$/.exec(event.code);
+    const mod = IS_MAC ? event.metaKey : event.ctrlKey;
     if (event.key === "Escape") {
       dismiss();
-    } else if (event.metaKey && event.key.toLowerCase() === "r") {
+    } else if (mod && event.key.toLowerCase() === "r") {
+      event.preventDefault();
       remember = !remember;
-    } else if (event.metaKey && event.key.toLowerCase() === "c") {
+    } else if (mod && event.key.toLowerCase() === "c") {
       copy();
-    } else if (digit && !event.metaKey) {
+    } else if (digit && !mod) {
       const index = Number(digit[1]) - 1;
       if (index < browsers.length) selected = index;
     } else if (event.key === "ArrowLeft") {
@@ -380,7 +382,7 @@
             onclick={() => (remember = !remember)}
           >
             <span class="track" class:on={remember}><span class="thumb"></span></span>
-            Always open {domain} here ⌘R
+            Always open {domain} here {MOD_LABEL}R
           </button>
         </div>
 

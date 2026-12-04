@@ -1,32 +1,78 @@
 <script lang="ts">
+  import { LOGO_CENTER, logoRing, relief, stack } from "$lib/relief";
+
   let { size = 36 }: { size?: number } = $props();
-  // Below about 48px the dashed ring and guide lines turn to noise.
+  // Below about 48px the moss patterns, chips and fine rings turn to noise,
+  // so the small logo keeps three plain raised bands and two bold rings.
   let detailed = $derived(size >= 48);
   const clipId = `orbit-${Math.random().toString(36).slice(2)}`;
+
+  // The original Orbit layout: a sphere left of centre, rings around it and a
+  // moon top right. The rings are now a raised forest ring like the picker's.
+  const C = LOGO_CENTER;
+  const { slats: fine, torn } = logoRing();
+  const bold = relief({
+    cx: C.x,
+    cy: C.y,
+    bands: stack(23, [
+      { paint: "#D9412B", side: "#7E2214", width: 5 },
+      { paint: "#2B5232", side: "#173521", width: 12 },
+      { paint: "#6E8F52", side: "#2A4B2A", width: 10 },
+    ]),
+    from: 0,
+    to: 360,
+    step: 15,
+    minHeight: 1,
+    maxHeight: 3,
+    seed: 3,
+  });
+  let slats = $derived(detailed ? fine : bold);
 </script>
 
 <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-label="Browzy">
+  <defs>
+    <radialGradient id="{clipId}-pond" gradientUnits="userSpaceOnUse" cx={C.x} cy={C.y} r="24">
+      <stop offset="0" stop-color="#2F6346" />
+      <stop offset="1" stop-color="#12301F" />
+    </radialGradient>
+  </defs>
   <clipPath id={clipId}><rect width="120" height="120" rx="28" /></clipPath>
   <g clip-path="url(#{clipId})">
-    <rect width="120" height="120" fill="#183C2E" />
+    <rect width="120" height="120" fill="#C8CCB4" />
     <rect width="120" height="120" filter="url(#grain)" opacity="0.35" />
-    {#if detailed}
-      <g fill="none" stroke="#C9A04A" stroke-width="1.3">
-        <circle cx="34" cy="64" r="30" />
-        <circle cx="34" cy="64" r="48" />
-        <circle cx="34" cy="64" r="66" stroke-dasharray="2 4" />
-      </g>
-      <line x1="34" y1="64" x2="120" y2="64" stroke="#C9A04A" stroke-width="0.8" stroke-dasharray="2 3" />
-      <circle cx="82" cy="64" r="2.5" fill="#C9A04A" />
-    {:else}
-      <g fill="none" stroke="#C9A04A" stroke-width="5">
-        <circle cx="34" cy="64" r="36" />
-        <circle cx="34" cy="64" r="60" />
-      </g>
-    {/if}
+    <circle cx={C.x} cy={C.y} r="24" fill="url(#{clipId}-pond)" />
     <g filter="url(#lift-soft)">
-      <circle cx="34" cy="64" r={detailed ? 15 : 18} fill="url(#sphere)" />
-      <circle cx="86" cy="32" r={detailed ? 8 : 11} fill="url(#moon)" />
+      {#each slats as slat, i (i)}
+        <path d={slat.d} fill={slat.side} transform="translate(0 {slat.height})" />
+        <path d={slat.d} fill={slat.paint} />
+      {/each}
     </g>
+    {#if detailed}
+      {#each torn as chip, i (i)}
+        <rect
+          x={chip.x - chip.w / 2}
+          y={chip.y - chip.h / 2}
+          width={chip.w}
+          height={chip.h}
+          rx={Math.min(chip.w, chip.h) / 2.5}
+          fill={chip.paint}
+          transform="rotate({chip.turn} {chip.x} {chip.y})"
+        />
+      {/each}
+      <g fill="none" stroke="#C9A04A" stroke-width="1">
+        <circle cx={C.x} cy={C.y} r="48" />
+        <circle cx={C.x} cy={C.y} r="68" stroke-dasharray="2 4" />
+      </g>
+      <line x1={C.x} y1={C.y} x2="120" y2={C.y} stroke="#EDE7D2" stroke-width="0.8" stroke-dasharray="2 3" />
+      <circle cx="82" cy={C.y} r="2.5" fill="#C9A04A" />
+    {:else}
+      <circle cx={C.x} cy={C.y} r="62" fill="none" stroke="#C9A04A" stroke-width="4" />
+    {/if}
+    <ellipse cx={C.x + 3} cy={C.y + (detailed ? 14 : 17)} rx={detailed ? 13 : 15} ry="3.5" fill="#0B1A10" opacity="0.45" />
+    <g filter="url(#lift-soft)">
+      <circle cx={C.x} cy={C.y} r={detailed ? 14 : 17} fill="url(#sphere)" />
+      <circle cx="88" cy="30" r={detailed ? 8 : 11} fill="url(#moon)" />
+    </g>
+    <ellipse cx={C.x - 5} cy={C.y - 6} rx="4.5" ry="3" fill="#FFFFFF" opacity="0.55" />
   </g>
 </svg>

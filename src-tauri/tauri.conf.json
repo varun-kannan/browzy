@@ -26,8 +26,8 @@
       {
         "label": "picker",
         "title": "Browzy picker",
-        "width": 560,
-        "height": 520,
+        "width": 660,
+        "height": 480,
         "visible": false,
         "decorations": false,
         "transparent": true,

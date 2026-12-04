@@ -5,21 +5,22 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import BrowserIcon from "$lib/BrowserIcon.svelte";
   import type { Browser, Pick, Profile } from "$lib/types";
-  import { GREENS, MOSS_FAR, MOSS_NEAR, chips, relief, stack } from "$lib/relief";
+  import { PAPERS, PAPER_CHIPS_FAR, PAPER_CHIPS_NEAR, chips, relief, stack } from "$lib/relief";
 
   // The pointer sits on the sphere; keep in step with ARC_CENTER in
-  // src-tauri/src/place.rs. Like the reference, the sphere sits at the left
-  // and the forest ring opens to the right.
+  // src-tauri/src/place.rs. The sphere sits at the left and the ring of
+  // papers opens to the right.
   const CENTER = { x: 48, y: 240 };
   const WIDTH = 660;
   const HEIGHT = 480;
   const DISC_RADIUS = 186;
   const POND_RADIUS = 140;
 
-  const BANDS = stack(POND_RADIUS, GREENS);
-  const OUTER_EDGE = POND_RADIUS + GREENS.reduce((sum, band) => sum + band.width, 0);
+  const RING = PAPERS.map((paper) => ({ ...paper, width: 16 }));
+  const BANDS = stack(POND_RADIUS, RING);
+  const OUTER_EDGE = POND_RADIUS + RING.reduce((sum, band) => sum + band.width, 0);
 
-  // Slats of uneven height make the ring read as raised, clumped moss.
+  // Slats of uneven height make the ring read as raised, like a relief map.
   const slats = relief({
     cx: CENTER.x,
     cy: CENTER.y,
@@ -32,7 +33,7 @@
     seed: 5,
   });
 
-  // Moss crumbling off the outer edge and scattering to the right.
+  // Torn paper crumbling off the outer edge and scattering to the right.
   const torn = chips({
     cx: CENTER.x,
     cy: CENTER.y,
@@ -42,8 +43,8 @@
     count: 820,
     spread: 110,
     size: 7,
-    near: MOSS_NEAR,
-    far: MOSS_FAR,
+    near: PAPER_CHIPS_NEAR,
+    far: PAPER_CHIPS_FAR,
     seed: 11,
   });
 
@@ -228,15 +229,15 @@
     <svg class="layer" width={WIDTH} height={HEIGHT} aria-hidden="true">
       <defs>
         <radialGradient id="pond" gradientUnits="userSpaceOnUse" cx={CENTER.x} cy={CENTER.y} r={POND_RADIUS}>
-          <stop offset="0" stop-color="#2F6346" />
-          <stop offset="0.7" stop-color="#1D4630" />
-          <stop offset="1" stop-color="#12301F" />
+          <stop offset="0" stop-color="#21405A" />
+          <stop offset="0.7" stop-color="#132A3B" />
+          <stop offset="1" stop-color="#091722" />
         </radialGradient>
         <filter id="chip-lift" x="-40%" y="-40%" width="180%" height="200%">
-          <feDropShadow dx="0.5" dy="2" stdDeviation="1.2" flood-color="#0B1A10" flood-opacity="0.55" />
+          <feDropShadow dx="0.5" dy="2" stdDeviation="1.2" flood-color="#050C12" flood-opacity="0.55" />
         </filter>
         <filter id="slat-shade" x="-5%" y="-5%" width="115%" height="115%">
-          <feDropShadow dx="2" dy="4" stdDeviation="3" flood-color="#0B1A10" flood-opacity="0.5" />
+          <feDropShadow dx="2" dy="4" stdDeviation="3" flood-color="#050C12" flood-opacity="0.5" />
         </filter>
       </defs>
       <!-- Mirrored near the right screen edge, so the ring opens leftward. -->
@@ -269,7 +270,7 @@
 
       <!-- The half pond sits below the ring, so its rim reads as a step down. -->
       <path d="M{CENTER.x} {CENTER.y - POND_RADIUS} A{POND_RADIUS} {POND_RADIUS} 0 0 1 {CENTER.x} {CENTER.y + POND_RADIUS}Z" fill="url(#pond)" />
-      <path d="M{CENTER.x} {CENTER.y - POND_RADIUS + 3} A{POND_RADIUS - 3} {POND_RADIUS - 3} 0 0 1 {CENTER.x} {CENTER.y + POND_RADIUS - 3}" fill="none" stroke="#0B1A10" stroke-width="6" opacity="0.4" />
+      <path d="M{CENTER.x} {CENTER.y - POND_RADIUS + 3} A{POND_RADIUS - 3} {POND_RADIUS - 3} 0 0 1 {CENTER.x} {CENTER.y + POND_RADIUS - 3}" fill="none" stroke="#050C12" stroke-width="6" opacity="0.4" />
       <path d="M{CENTER.x} {CENTER.y - 112} A112 112 0 0 1 {CENTER.x} {CENTER.y + 112}" fill="none" stroke="#EDE7D2" stroke-width="0.8" stroke-dasharray="1 5" opacity="0.5" />
 
       {#each ORBITS as [radius, from, to, colour, dots] (radius)}
@@ -292,7 +293,7 @@
           <line x1={CENTER.x} y1={CENTER.y} x2={disc.x} y2={disc.y} />
         {/each}
       </g>
-      <ellipse cx={CENTER.x + 6} cy={CENTER.y + 22} rx="22" ry="6" fill="#0B1A10" opacity="0.45" />
+      <ellipse cx={CENTER.x + 6} cy={CENTER.y + 22} rx="22" ry="6" fill="#050C12" opacity="0.45" />
       <circle cx={CENTER.x} cy={CENTER.y} r="24" fill="url(#sphere)" />
       <ellipse cx={CENTER.x - 8} cy={CENTER.y - 10} rx="7.5" ry="5" fill="#FFFFFF" opacity="0.55" />
       </g>
@@ -396,8 +397,8 @@
     position: relative;
     overflow: hidden;
     border-radius: 32px;
-    background: #c8ccb4;
-    box-shadow: inset 0 1px 0 #e3e6d3, inset 0 0 0 1px rgba(46, 74, 51, 0.25);
+    background: #142838;
+    box-shadow: inset 0 1px 0 #2f4a60, inset 0 0 0 1px rgba(201, 160, 74, 0.25);
   }
 
   /* Mono captions in the right margin, like the figures in the reference. */
@@ -411,7 +412,7 @@
     font: 11px/1.4 var(--mono);
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: #2e4a33;
+    color: #c9a04a;
     pointer-events: none;
   }
 
@@ -447,8 +448,8 @@
     box-shadow:
       inset 0 -6px 10px rgba(60, 48, 20, 0.35),
       inset 0 3px 4px rgba(255, 255, 255, 0.7),
-      0 10px 14px -4px rgba(6, 16, 9, 0.7),
-      0 2px 3px rgba(6, 16, 9, 0.5);
+      0 10px 14px -4px rgba(3, 8, 12, 0.7),
+      0 2px 3px rgba(3, 8, 12, 0.5);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -559,8 +560,8 @@
     box-shadow:
       inset 0 1px 0 #fffdf5,
       inset 0 -1px 0 #cfc8ae,
-      0 18px 30px rgba(14, 30, 18, 0.35),
-      0 3px 6px rgba(14, 30, 18, 0.25);
+      0 18px 30px rgba(5, 12, 18, 0.35),
+      0 3px 6px rgba(5, 12, 18, 0.25);
   }
 
   .pill-body {

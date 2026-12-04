@@ -160,7 +160,7 @@
             <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#050C12" flood-opacity="0.6" />
           </filter>
         </defs>
-        <rect width="100%" height="100%" fill="#142838" />
+        <rect width="100%" height="100%" fill="#DCD8C4" />
         <rect width="100%" height="100%" filter="url(#grain)" opacity="0.45" />
 
         <g transform="translate({globeX} {HORIZON})">
@@ -388,7 +388,7 @@
     flex-direction: column;
     gap: 6px;
     max-width: 380px;
-    color: #f2eedf;
+    color: #142838;
     pointer-events: none;
   }
 
@@ -401,7 +401,7 @@
   }
 
   .eyebrow {
-    color: #c9a04a;
+    color: #4d4c38;
   }
 
   h1 {
@@ -413,7 +413,7 @@
     margin: 0;
     max-width: 340px;
     font-size: 14px;
-    color: #a9b6c2;
+    color: #3f3e2c;
   }
 
   .columns {
@@ -490,15 +490,15 @@
     padding: 14px 14px 14px 22px;
   }
 
-  /* A strip of patterned paper down the left edge: moss for a normal
-     window, waves for a private one. */
+  /* A strip down the left edge: vermilion for a normal window, ocean for a
+     private one. */
   .strip {
     position: absolute;
     left: 0;
     top: 0;
     bottom: 0;
     width: 8px;
-    background: #2b5232;
+    background: #d9412b;
     box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.2);
   }
 
@@ -514,8 +514,8 @@
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #3f6b3d, #1d4630 70%, #12301f);
-    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25), 0 3px 6px -2px rgba(6, 16, 9, 0.6);
+    background: radial-gradient(circle at 35% 30%, #3e6e94, #1f4566 70%, #142838);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25), 0 3px 6px -2px rgba(5, 12, 18, 0.6);
     color: #f2eedf;
     font: 18px var(--serif);
     text-transform: lowercase;

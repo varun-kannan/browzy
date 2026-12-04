@@ -2,22 +2,23 @@
   import { LOGO_CENTER, logoRing, relief, stack } from "$lib/relief";
 
   let { size = 36 }: { size?: number } = $props();
-  // Below about 48px the moss patterns, chips and fine rings turn to noise,
+  // Below about 48px the paper patterns, chips and fine rings turn to noise,
   // so the small logo keeps three plain raised bands and two bold rings.
   let detailed = $derived(size >= 48);
   const clipId = `orbit-${Math.random().toString(36).slice(2)}`;
 
   // The original Orbit layout: a sphere left of centre, rings around it and a
-  // moon top right. The rings are now a raised forest ring like the picker's.
+  // moon top right. The rings are now a raised ring of papers like the
+  // picker's.
   const C = LOGO_CENTER;
   const { slats: fine, torn } = logoRing();
   const bold = relief({
     cx: C.x,
     cy: C.y,
     bands: stack(23, [
-      { paint: "#D9412B", side: "#7E2214", width: 5 },
-      { paint: "#2B5232", side: "#173521", width: 12 },
-      { paint: "#6E8F52", side: "#2A4B2A", width: 10 },
+      { paint: "#D9412B", side: "#7E2214", width: 7 },
+      { paint: "#C9A04A", side: "#7A5A1C", width: 8 },
+      { paint: "#2D5F86", side: "#183A55", width: 12 },
     ]),
     from: 0,
     to: 360,
@@ -32,13 +33,13 @@
 <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-label="Browzy">
   <defs>
     <radialGradient id="{clipId}-pond" gradientUnits="userSpaceOnUse" cx={C.x} cy={C.y} r="24">
-      <stop offset="0" stop-color="#2F6346" />
-      <stop offset="1" stop-color="#12301F" />
+      <stop offset="0" stop-color="#21405A" />
+      <stop offset="1" stop-color="#091722" />
     </radialGradient>
   </defs>
   <clipPath id={clipId}><rect width="120" height="120" rx="28" /></clipPath>
   <g clip-path="url(#{clipId})">
-    <rect width="120" height="120" fill="#C8CCB4" />
+    <rect width="120" height="120" fill="#142838" />
     <rect width="120" height="120" filter="url(#grain)" opacity="0.35" />
     <circle cx={C.x} cy={C.y} r="24" fill="url(#{clipId}-pond)" />
     <g filter="url(#lift-soft)">
@@ -70,7 +71,7 @@
     {:else}
       <circle cx={C.x} cy={C.y} r="62" fill="none" stroke="#C9A04A" stroke-width="4" />
     {/if}
-    <ellipse cx={C.x + 3} cy={C.y + (detailed ? 14 : 17)} rx={detailed ? 13 : 15} ry="3.5" fill="#0B1A10" opacity="0.45" />
+    <ellipse cx={C.x + 3} cy={C.y + (detailed ? 14 : 17)} rx={detailed ? 13 : 15} ry="3.5" fill="#050C12" opacity="0.45" />
     <g filter="url(#lift-soft)">
       <circle cx={C.x} cy={C.y} r={detailed ? 14 : 17} fill="url(#sphere)" />
       <circle cx="88" cy="30" r={detailed ? 8 : 11} fill="url(#moon)" />

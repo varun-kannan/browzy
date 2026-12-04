@@ -126,20 +126,10 @@ export const PAPERS: Omit<Band, "radius" | "width">[] = [
   { paint: "url(#waves)", side: "#183A55" },
 ];
 
-/**
- * The forest ring from the reference: three moss greens outside, with thin
- * vermilion and gold bands from our palette on the inner edge.
- */
-export const GREENS: Omit<Band, "radius">[] = [
-  { paint: "url(#leaves)", side: "#7E2214", width: 8 },
-  { paint: "url(#ticks)", side: "#7A5A1C", width: 8 },
-  { paint: "url(#moss-deep)", side: "#0E2215", width: 22 },
-  { paint: "url(#moss)", side: "#173521", width: 22 },
-  { paint: "url(#moss-light)", side: "#2A4B2A", width: 20 },
-];
-
-export const MOSS_NEAR = ["url(#moss)", "url(#moss-light)", "#2B5232"];
-export const MOSS_FAR = ["#3F6B3D", "#2B5232", "#6E8F52", "#1E3F26", "#C9A04A"];
+/** Torn paper scattered past a ring of PAPERS: waves near the edge, mixed
+ * papers further out. */
+export const PAPER_CHIPS_NEAR = ["url(#waves)", "url(#waves)", "#8FA58C"];
+export const PAPER_CHIPS_FAR = ["url(#waves)", "#8FA58C", "url(#ticks)", "#E8823A"];
 
 /** Lays bands edge to edge outward from `inner`, scaled by `scale`. */
 export function stack(inner: number, layers: Omit<Band, "radius">[], scale = 1): Band[] {
@@ -153,15 +143,16 @@ export function stack(inner: number, layers: Omit<Band, "radius">[], scale = 1):
 }
 
 /**
- * The Orbit mark in a 120 unit box: a forest ring around a sphere left of
- * centre, crumbling to the right. Shared by the in-app logo and the icon.
+ * The Orbit mark in a 120 unit box: a raised ring of our papers around a
+ * sphere left of centre, crumbling to the right. Shared by the in-app logo
+ * and the icon.
  */
 export const LOGO_CENTER = { x: 34, y: 64 };
 const LOGO_INNER = 24;
 const LOGO_SCALE = 0.42;
 
 export function logoRing(): { slats: Slat[]; torn: Chip[] } {
-  const bands = stack(LOGO_INNER, GREENS, LOGO_SCALE);
+  const bands = stack(LOGO_INNER, PAPERS.map((paper) => ({ ...paper, width: 16 })), LOGO_SCALE);
   const outer = bands[bands.length - 1].radius + bands[bands.length - 1].width / 2;
   const { x: cx, y: cy } = LOGO_CENTER;
   return {
@@ -175,8 +166,8 @@ export function logoRing(): { slats: Slat[]; torn: Chip[] } {
       count: 150,
       spread: 34,
       size: 2.6,
-      near: MOSS_NEAR,
-      far: MOSS_FAR,
+      near: PAPER_CHIPS_NEAR,
+      far: PAPER_CHIPS_FAR,
       seed: 8,
     }),
   };

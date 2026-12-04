@@ -6,7 +6,7 @@
   import BrowserIcon from "$lib/BrowserIcon.svelte";
   import OrbitLogo from "$lib/OrbitLogo.svelte";
   import { PAPERS, chips, polar, relief } from "$lib/relief";
-  import { IS_MAC, MOD_LABEL, type Browser, type Rule, type Target } from "$lib/types";
+  import { IS_ANDROID, IS_IOS, IS_MAC, IS_MOBILE, MOD_LABEL, type Browser, type Rule, type Target } from "$lib/types";
 
   let browsers = $state<Browser[]>([]);
   let rules = $state<Rule[]>([]);
@@ -19,7 +19,25 @@
     ? "Opens Desktop & Dock settings. Pick Browzy under Default web browser."
     : IS_WINDOWS
       ? "Opens Default apps. Pick Browzy for HTTP and HTTPS."
-      : "Makes Browzy the handler for web links.";
+      : IS_ANDROID
+        ? "Android asks whether Browzy should be your browser app."
+        : IS_IOS
+          ? "Opens Browzy's settings. Pick Browzy under Default Browser App."
+          : "Makes Browzy the handler for web links.";
+
+  // iOS only: Browzy is a browser there, so it can open typed addresses.
+  let address = $state("");
+
+  async function browse(event: SubmitEvent) {
+    event.preventDefault();
+    if (!address.trim()) return;
+    try {
+      await invoke("browse", { url: address.trim() });
+      address = "";
+    } catch (e) {
+      error = String(e);
+    }
+  }
 
   // The picker numbers only the browsers it shows.
   let visible = $derived(browsers.filter((b) => !b.hidden));
@@ -289,10 +307,18 @@
         <button type="button" class="primary" onclick={setDefault}>Set as default</button>
         <p class="hint">{DEFAULT_HINT}</p>
       {/if}
-      <button type="button" class="switch" role="switch" aria-checked={atLogin} onclick={toggleLogin}>
-        <span class="track" class:on={atLogin}><span class="thumb"></span></span>
-        Start at login
-      </button>
+      {#if IS_IOS}
+        <form class="address" onsubmit={browse}>
+          <input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter a web address" aria-label="Address" bind:value={address} />
+          <button type="submit" class="primary">Go</button>
+        </form>
+      {/if}
+      {#if !IS_MOBILE}
+        <button type="button" class="switch" role="switch" aria-checked={atLogin} onclick={toggleLogin}>
+          <span class="track" class:on={atLogin}><span class="thumb"></span></span>
+          Start at login
+        </button>
+      {/if}
     </div>
     <div class="side-waves">
       <svg width="100%" height="120" aria-hidden="true">
@@ -386,9 +412,15 @@
             <div>
               <p class="empty-title">No rules yet</p>
               <ol class="steps">
-                <li>Click any link and the picker opens.</li>
-                <li>Choose a browser and profile.</li>
-                <li>Turn on <strong>Always open here</strong> ({MOD_LABEL}R) and that site skips the picker next time.</li>
+                {#if IS_MOBILE}
+                  <li>Tap any link and the picker opens.</li>
+                  <li>Choose a browser.</li>
+                  <li>Turn on <strong>Always open here</strong> and that site skips the picker next time.</li>
+                {:else}
+                  <li>Click any link and the picker opens.</li>
+                  <li>Choose a browser and profile.</li>
+                  <li>Turn on <strong>Always open here</strong> ({MOD_LABEL}R) and that site skips the picker next time.</li>
+                {/if}
               </ol>
             </div>
           </div>
@@ -440,7 +472,7 @@
           {#each browsers as browser, i (browser.id)}
             {@const key = visible.findIndex((b) => b.id === browser.id)}
             <li class="tile paper" class:dim={browser.hidden}>
-              {#if key >= 0 && key < 9}<span class="key" title="Press {key + 1} in the picker">{key + 1}</span>{/if}
+              {#if !IS_MOBILE && key >= 0 && key < 9}<span class="key" title="Press {key + 1} in the picker">{key + 1}</span>{/if}
               <span class="icon"><BrowserIcon id={browser.id} name={browser.name} size={52} /></span>
               <div class="tile-name">{browser.name}</div>
               <div class="sub">{profileCount(browser)}</div>
@@ -1127,5 +1159,74 @@
     margin: 0 36px 24px;
     font-size: 13px;
     color: var(--vermilion);
+  }
+
+  .address {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .address input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid #6e5a2c;
+    border-radius: 10px;
+    background: #10202d;
+    color: #f2eedf;
+    /* Under 16px, iOS zooms the page when the field gets focus. */
+    font: 16px var(--sans);
+  }
+
+  /* Phones and narrow windows: the sidebar becomes a top bar and the two
+     columns stack. */
+  @media (max-width: 700px) {
+    .window {
+      flex-direction: column;
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+    }
+
+    nav {
+      width: auto;
+      gap: 14px;
+      padding: env(safe-area-inset-top) 18px 18px;
+    }
+
+    .drag,
+    .side-waves {
+      display: none;
+    }
+
+    .brand {
+      padding-top: 14px;
+    }
+
+    main {
+      overflow: visible;
+    }
+
+    header {
+      height: 200px;
+    }
+
+    .intro {
+      padding: 24px 20px 0;
+    }
+
+    h1 {
+      font-size: 34px;
+    }
+
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 20px 20px calc(28px + env(safe-area-inset-bottom));
+    }
+
+    .error {
+      margin: 0 20px 24px;
+    }
   }
 </style>

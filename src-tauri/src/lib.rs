@@ -3,6 +3,7 @@ mod browsers;
 mod dia;
 mod launch;
 mod link;
+#[cfg(desktop)]
 mod place;
 mod platform;
 mod rules;
@@ -11,9 +12,12 @@ use browsers::Installed;
 use rules::{Config, Rule, Target};
 use std::path::PathBuf;
 use std::sync::Mutex;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use tauri::RunEvent;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewWindow, WindowEvent};
+#[cfg(desktop)]
+use tauri::{PhysicalPosition, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+#[cfg(desktop)]
 use tauri_plugin_deep_link::DeepLinkExt;
 
 /// A link waiting for a choice, and whether the picker opened mirrored.
@@ -64,6 +68,7 @@ fn show_home(app: &AppHandle) {
 }
 
 /// Moves the picker to the pointer and says whether it opens mirrored.
+#[cfg(desktop)]
 fn place_at_cursor(app: &AppHandle, window: &WebviewWindow) -> bool {
     let Ok(cursor) = app.cursor_position() else {
         let _ = window.center();
@@ -88,6 +93,7 @@ fn place_at_cursor(app: &AppHandle, window: &WebviewWindow) -> bool {
 
 /// Places the picker before telling it about the link, so it draws the
 /// right way round, then shows it.
+#[cfg(desktop)]
 fn show_picker(app: &AppHandle, url: String) {
     let Some(window) = app.get_webview_window("picker") else {
         return;
@@ -97,6 +103,20 @@ fn show_picker(app: &AppHandle, url: String) {
     let _ = app.emit_to("picker", "pick", pick);
     let _ = window.show();
     let _ = window.set_focus();
+}
+
+/// Phones have one window, so the picker opens as a sheet inside it. On iOS
+/// a link with no rule opens in Browzy's own browser instead: Apple requires
+/// the default browser to show the page itself.
+#[cfg(mobile)]
+fn show_picker(app: &AppHandle, url: String) {
+    #[cfg(target_os = "ios")]
+    if platform::browse(app, &url).is_ok() {
+        return;
+    }
+    let pick = Pick { flipped: false, url };
+    set_pending(app, Some(pick.clone()));
+    let _ = app.emit_to("main", "pick", pick);
 }
 
 fn hide_picker(app: &AppHandle) {
@@ -129,8 +149,11 @@ fn get_pending(state: State<Pending>) -> Option<Pick> {
 
 /// Browsers in the user's order. The picker leaves hidden ones out; Home
 /// asks for all of them.
+// Commands that may reach the phone plugin are async: Tauri runs sync
+// commands on the main thread, and the plugin's Kotlin or Swift side needs
+// that thread to answer, so a sync call there never returns.
 #[tauri::command]
-fn list_browsers(app: AppHandle, all: Option<bool>) -> Result<Vec<Installed>, String> {
+async fn list_browsers(app: AppHandle, all: Option<bool>) -> Result<Vec<Installed>, String> {
     let (_, config) = load_config(&app)?;
     Ok(config.arrange(browsers::discover(&home(&app)?), all.unwrap_or(false)))
 }
@@ -144,7 +167,7 @@ fn set_browser_layout(app: AppHandle, order: Vec<String>, hidden: Vec<String>) -
 }
 
 #[tauri::command]
-fn open_link(
+async fn open_link(
     app: AppHandle,
     url: String,
     browser: String,
@@ -184,7 +207,7 @@ fn dismiss(app: AppHandle) {
 /// The browser's own app icon as PNG bytes; the front end falls back to
 /// initials when this fails.
 #[tauri::command]
-fn browser_icon(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
+async fn browser_icon(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
     let browser = find_browser(&app, &id)?;
     let cache = app
         .path()
@@ -210,7 +233,7 @@ fn delete_rule(app: AppHandle, domain: String) -> Result<(), String> {
 /// Adds or replaces a rule from Home. `previous` is the domain being edited,
 /// so renaming a rule drops the old one. Returns the domain as stored.
 #[tauri::command]
-fn save_rule(
+async fn save_rule(
     app: AppHandle,
     domain: String,
     previous: Option<String>,
@@ -230,13 +253,25 @@ fn save_rule(
 
 /// Whether Browzy is the default browser; None when the system won't say.
 #[tauri::command]
-fn default_status(app: AppHandle) -> Option<bool> {
+async fn default_status(app: AppHandle) -> Option<bool> {
     platform::is_default(&app)
 }
 
 #[tauri::command]
-fn make_default(app: AppHandle) -> Result<(), String> {
+async fn make_default(app: AppHandle) -> Result<(), String> {
     platform::make_default(&app)
+}
+
+/// iOS: opens a typed address in Browzy's own browser.
+#[tauri::command]
+async fn browse(app: AppHandle, url: String) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    return platform::browse(&app, &url);
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (app, url);
+        Err("only iOS has a built-in browser".into())
+    }
 }
 
 #[cfg(desktop)]
@@ -347,15 +382,18 @@ pub fn run() {
     }
     #[cfg(desktop)]
     {
-        builder = builder.plugin(
+        builder = builder.plugin(tauri_plugin_deep_link::init()).plugin(
             tauri_plugin_autostart::Builder::new()
                 .args([desktop::HIDDEN_ARG])
                 .build(),
         );
     }
+    #[cfg(mobile)]
+    {
+        builder = builder.plugin(tauri_plugin_browzy_mobile::init());
+    }
     builder
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_deep_link::init())
         .manage(Pending::default())
         .invoke_handler(tauri::generate_handler![
             get_pending,
@@ -369,6 +407,7 @@ pub fn run() {
             browser_icon,
             default_status,
             make_default,
+            browse,
             get_login_item,
             set_login_item
         ])
@@ -378,24 +417,46 @@ pub fn run() {
             #[cfg(desktop)]
             desktop::tray(app)?;
             #[cfg(desktop)]
-            let quiet = std::env::args().any(|arg| arg == desktop::HIDDEN_ARG);
-            #[cfg(mobile)]
-            let quiet = false;
-            match app.deep_link().get_current()? {
-                Some(urls) if !urls.is_empty() => {
-                    for url in urls {
-                        handle_link(&handle, url.as_str());
+            {
+                let quiet = std::env::args().any(|arg| arg == desktop::HIDDEN_ARG);
+                match app.deep_link().get_current()? {
+                    Some(urls) if !urls.is_empty() => {
+                        for url in urls {
+                            handle_link(&handle, url.as_str());
+                        }
                     }
+                    _ if !quiet => show_home(&handle),
+                    _ => {}
                 }
-                _ if !quiet => show_home(&handle),
-                _ => {}
+                let listener = handle.clone();
+                app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() {
+                        handle_link(&listener, url.as_str());
+                    }
+                });
             }
-            let listener = handle.clone();
-            app.deep_link().on_open_url(move |event| {
-                for url in event.urls() {
-                    handle_link(&listener, url.as_str());
-                }
-            });
+            // The shared config starts the main window hidden for desktop's
+            // quiet start; a phone always shows it.
+            #[cfg(mobile)]
+            show_home(&handle);
+            // iOS links arrive as RunEvent::Opened, handled in run() below.
+            // Registered off the main thread for the same reason as the async
+            // commands. Links that arrive first wait in the Kotlin plugin.
+            #[cfg(target_os = "android")]
+            {
+                use tauri_plugin_browzy_mobile::MobileExt;
+                let listener = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    let app = listener.clone();
+                    let registered = listener.browzy_mobile().on_link(move |url| {
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move { handle_link(&app, &url) });
+                    });
+                    if let Err(e) = registered {
+                        eprintln!("browzy: could not receive links: {e}");
+                    }
+                });
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -413,6 +474,15 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let RunEvent::Reopen { .. } = _event {
                 show_home(_app);
+            }
+            // Off the main thread: handling a link may call the Swift plugin,
+            // which needs the main thread itself.
+            #[cfg(target_os = "ios")]
+            if let RunEvent::Opened { urls } = &_event {
+                for url in urls.clone() {
+                    let app = _app.clone();
+                    tauri::async_runtime::spawn(async move { handle_link(&app, url.as_str()) });
+                }
             }
         });
 }

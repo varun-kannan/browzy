@@ -1,3 +1,7 @@
+// Phones list browsers through the mobile plugin, so the profile readers and
+// desktop engines go unused there.
+#![cfg_attr(mobile, allow(dead_code))]
+
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -30,9 +34,10 @@ pub struct Installed {
     /// such as `run org.mozilla.firefox` for a Flatpak.
     #[serde(skip)]
     pub command: Vec<String>,
-    /// Linux only: the desktop entry's icon name or path.
+    /// Linux: the desktop entry's icon name or path. Android: the icon as
+    /// base64 PNG.
     #[serde(skip)]
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "linux", target_os = "android")), allow(dead_code))]
     pub icon: Option<String>,
     pub engine: Engine,
     #[serde(skip)]

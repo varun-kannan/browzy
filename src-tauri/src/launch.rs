@@ -71,7 +71,7 @@ pub fn open_args(
 /// Windows and Linux: arguments for running the browser program itself.
 /// A running browser passes them to its open window. Any arguments from a
 /// Linux desktop entry come first.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(any(target_os = "macos", mobile), allow(dead_code))]
 pub fn direct_args(
     browser: &Installed,
     profile: Option<&str>,

@@ -1,67 +1,155 @@
-// The Browzy mark in a 120 unit box: an ivory sphere inside one solid gold
-// ring, with a red moon, on a navy plate. Shared by the in-app logo and the
-// icon script, so both draw the same thing. The markup is a fixed string
-// with no outside input; `id` only keeps gradient ids unique on a page.
+// The Browzy mark in a 120 unit box: a simplified copy of the Home header.
+// A raised half ring of our papers rises over a navy pond, with a gold orbit
+// and a red moon, behind wave hills with the sphere resting on the crest,
+// all on sand. Shared by the in-app logo and the icon script. The markup is
+// a fixed string with no outside input; `id` only keeps ids unique on a page.
+import { PAPERS, chips, relief, stack } from "./relief";
 
-export function logoMarkup(id: string): string {
+const CX = 60;
+const HORIZON = 78;
+const POND = 20;
+
+// Patterns are too fine to read below about 48px, so small logos use each
+// paper's main colour instead.
+const PLAIN: Record<string, string> = {
+  leaves: "#D9412B",
+  ticks: "#C9A04A",
+  waves: "#2D5F86",
+  "deep-waves": "#1C3F5C",
+};
+
+function patterns(id: string): string {
+  const p = (name: string) => `${id}-${name}`;
+  // Tiles are scaled down so the motifs keep their size against the mark.
+  const t = 'patternUnits="userSpaceOnUse" patternTransform="scale(0.32)"';
+  return `
+    <pattern id="${p("waves")}" width="28" height="14" ${t}>
+      <rect width="28" height="14" fill="#2D5F86"/>
+      <g fill="none" stroke="#C9A04A" stroke-width="1.1" opacity="0.85">
+        <path d="M0 14 A14 14 0 0 1 28 14"/><path d="M5 14 A9 9 0 0 1 23 14"/><path d="M10 14 A4 4 0 0 1 18 14"/>
+        <path d="M-14 7 A14 14 0 0 1 14 7"/><path d="M14 7 A14 14 0 0 1 42 7"/>
+      </g>
+    </pattern>
+    <pattern id="${p("deep-waves")}" width="28" height="14" ${t}>
+      <rect width="28" height="14" fill="#1C3F5C"/>
+      <g fill="none" stroke="#3E6E94" stroke-width="1.1">
+        <path d="M0 14 A14 14 0 0 1 28 14"/><path d="M7 14 A7 7 0 0 1 21 14"/>
+        <path d="M-14 7 A14 14 0 0 1 14 7"/><path d="M14 7 A14 14 0 0 1 42 7"/>
+      </g>
+    </pattern>
+    <pattern id="${p("ticks")}" width="6" height="14" ${t}>
+      <rect width="6" height="14" fill="#C9A04A"/><rect width="1.4" height="14" fill="#8C6A24"/>
+    </pattern>
+    <pattern id="${p("leaves")}" width="22" height="22" ${t}>
+      <rect width="22" height="22" fill="#D9412B"/>
+      <path d="M4 18 C4 10 10 6 16 4 C14 10 10 16 4 18Z" fill="#B3301E"/>
+      <circle cx="17" cy="16" r="1.8" fill="#E8823A"/>
+    </pattern>`;
+}
+
+export function logoMarkup(id: string, detailed = true): string {
   const u = (name: string) => `${id}-${name}`;
-  const ring = `<ellipse cx="60" cy="64" rx="44" ry="14" fill="none"`;
+  const paint = (fill: string) =>
+    fill.replace(/url\(#([\w-]+)\)/, (_, name: string) => (detailed ? `url(#${u(name)})` : PLAIN[name]));
+
+  const bands = stack(POND, PAPERS.map((paper) => ({ ...paper, width: 5 })));
+  const outer = POND + 5 * bands.length;
+  const slats = relief({ cx: CX, cy: HORIZON, bands, from: 180, to: 360, step: 9, minHeight: 1.6, maxHeight: 3.8, seed: 7 })
+    .map(
+      (s) =>
+        `<path d="${s.d}" fill="${s.side}" transform="translate(0 ${s.height})"/>` +
+        `<path d="${s.d}" fill="${s.side}" transform="translate(0 ${s.height / 2})"/>` +
+        `<path d="${s.d}" fill="${paint(s.paint)}"/>` +
+        `<path d="${s.d}" fill="url(#${u("sheen")})"/>`,
+    )
+    .join("");
+  const torn = detailed
+    ? chips({
+        cx: CX,
+        cy: HORIZON,
+        edge: outer,
+        from: 182,
+        to: 358,
+        count: 46,
+        spread: 12,
+        size: 1.8,
+        near: ["url(#waves)", "#8FA58C"],
+        far: ["url(#waves)", "#8FA58C", "#E8823A"],
+        seed: 13,
+      })
+        .map(
+          (c) =>
+            `<rect x="${c.x - c.w / 2}" y="${c.y - c.h / 2}" width="${c.w}" height="${c.h}" rx="0.5" fill="${paint(c.paint)}" transform="rotate(${c.turn} ${c.x} ${c.y})"/>`,
+        )
+        .join("")
+    : "";
+  // Each hill is a sheet of card: a darker edge below its face, the face,
+  // and a light catch along the top edge.
+  const hill = (d: string, fill: string, edge: string, depth: number) =>
+    `<g filter="url(#${u("stack")})">` +
+    `<path d="${d}" fill="${edge}" transform="translate(0 ${depth})"/>` +
+    `<path d="${d}" fill="${fill}"/>` +
+    `<path d="${d}" fill="url(#${u("shade")})"/>` +
+    `<path d="${d.split(" V")[0].replace(/Z$/, "")}" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="0.7" transform="translate(0 0.4)"/>` +
+    `</g>`;
+  const orbit = 53;
+  const moonAngle = (-42 * Math.PI) / 180;
+  const moon = { x: CX + orbit * Math.cos(moonAngle), y: HORIZON + orbit * Math.sin(moonAngle) };
+
   return `
   <defs>
-    <radialGradient id="${u("plate")}" cx="32%" cy="22%" r="95%">
-      <stop offset="0" stop-color="#2A4C66"/>
-      <stop offset="0.55" stop-color="#142838"/>
-      <stop offset="1" stop-color="#0A1621"/>
+    ${detailed ? patterns(id) : ""}
+    <radialGradient id="${u("pond")}" cx="50%" cy="100%" r="100%">
+      <stop offset="0" stop-color="#21405A"/><stop offset="0.65" stop-color="#132A3B"/><stop offset="1" stop-color="#091722"/>
     </radialGradient>
-    <radialGradient id="${u("sphere")}" cx="38%" cy="32%" r="72%">
-      <stop offset="0" stop-color="#FFFBEF"/>
-      <stop offset="0.5" stop-color="#EDE3C8"/>
-      <stop offset="0.85" stop-color="#BFAE85"/>
-      <stop offset="1" stop-color="#8C7B55"/>
+    <radialGradient id="${u("sphere")}" cx="36%" cy="32%" r="72%">
+      <stop offset="0" stop-color="#FFFCF2"/><stop offset="0.6" stop-color="#ECE5CF"/><stop offset="1" stop-color="#A89C7A"/>
     </radialGradient>
     <radialGradient id="${u("moon")}" cx="35%" cy="30%" r="75%">
-      <stop offset="0" stop-color="#FF9A7E"/>
-      <stop offset="0.5" stop-color="#D9412B"/>
-      <stop offset="1" stop-color="#7E2214"/>
+      <stop offset="0" stop-color="#F58A70"/><stop offset="1" stop-color="#A92F1C"/>
     </radialGradient>
-    <linearGradient id="${u("gold")}" gradientUnits="userSpaceOnUse" x1="0" y1="48" x2="0" y2="80">
-      <stop offset="0" stop-color="#F7DC93"/>
-      <stop offset="0.45" stop-color="#C9A04A"/>
-      <stop offset="1" stop-color="#6E4F16"/>
-    </linearGradient>
-    <clipPath id="${u("front")}"><rect x="0" y="64" width="120" height="60"/></clipPath>
-    <clipPath id="${u("plate-clip")}"><rect width="120" height="120" rx="27"/></clipPath>
-    <filter id="${u("lift")}" x="-30%" y="-30%" width="160%" height="170%">
-      <feDropShadow dx="0" dy="2.2" stdDeviation="2" flood-color="#03080C" flood-opacity="0.55"/>
+    <clipPath id="${u("clip")}"><rect width="120" height="120" rx="27"/></clipPath>
+    <filter id="${u("lift")}" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="1.6" stdDeviation="1.3" flood-color="#0A1620" flood-opacity="0.55"/>
     </filter>
-    <filter id="${u("soft")}" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="1.2"/>
+    <filter id="${u("stack")}" x="-10%" y="-30%" width="120%" height="160%">
+      <feDropShadow dx="0" dy="-1.2" stdDeviation="1.6" flood-color="#0A1620" flood-opacity="0.45"/>
+    </filter>
+    <linearGradient id="${u("sheen")}" gradientUnits="userSpaceOnUse" x1="0" y1="${HORIZON - 50}" x2="0" y2="${HORIZON}">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="${u("shade")}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.3"/>
+    </linearGradient>
+    <radialGradient id="${u("vignette")}" cx="45%" cy="30%" r="85%">
+      <stop offset="0.5" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3A3420" stop-opacity="0.35"/>
+    </radialGradient>
+    <filter id="${u("grain")}" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.08  0 0 0 0 0.10  0 0 0 0 0.12  0 0 0 0.14 0"/>
     </filter>
   </defs>
-  <g clip-path="url(#${u("plate-clip")})">
-    <rect width="120" height="120" fill="url(#${u("plate")})"/>
-    <rect x="0.75" y="0.75" width="118.5" height="118.5" rx="26.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5"/>
-    <ellipse cx="62" cy="92" rx="30" ry="5" fill="#03080C" opacity="0.45" filter="url(#${u("soft")})"/>
-    <g transform="rotate(-16 60 64)" filter="url(#${u("lift")})">
-      ${ring} stroke="#4E3810" stroke-width="8"/>
-      ${ring} stroke="url(#${u("gold")})" stroke-width="6.2" transform="translate(0 -0.6)"/>
-    </g>
-    <g filter="url(#${u("lift")})">
-      <circle cx="60" cy="64" r="24" fill="url(#${u("sphere")})"/>
-    </g>
-    <ellipse cx="51.5" cy="54" rx="7.5" ry="4.5" fill="#FFFFFF" opacity="0.7" filter="url(#${u("soft")})"/>
-    <g transform="rotate(-16 60 64)">
-      <g clip-path="url(#${u("front")})" filter="url(#${u("lift")})">
-        ${ring} stroke="#4E3810" stroke-width="8"/>
-        ${ring} stroke="url(#${u("gold")})" stroke-width="6.2" transform="translate(0 -0.6)"/>
-      </g>
-      <g clip-path="url(#${u("front")})">
-        <ellipse cx="60" cy="62.6" rx="44" ry="14" fill="none" stroke="#FFF0C2" stroke-opacity="0.55" stroke-width="1.1"/>
-      </g>
-    </g>
-    <g filter="url(#${u("lift")})">
-      <circle cx="94" cy="28" r="9.5" fill="url(#${u("moon")})"/>
-    </g>
-    <ellipse cx="91" cy="24.5" rx="3.2" ry="2" fill="#FFFFFF" opacity="0.6" filter="url(#${u("soft")})"/>
+  <g clip-path="url(#${u("clip")})">
+    <rect width="120" height="120" fill="#DCD8C4"/>
+    ${detailed ? `<rect width="120" height="120" filter="url(#${u("grain")})"/>` : ""}
+    <rect width="120" height="120" fill="url(#${u("vignette")})"/>
+    <path d="M${CX - orbit} ${HORIZON} A${orbit} ${orbit} 0 0 1 ${CX + orbit} ${HORIZON}" fill="none" stroke="#C9A04A" stroke-width="${detailed ? 0.8 : 1.6}"/>
+    <g filter="url(#${u("lift")})">${slats}</g>
+    ${torn ? `<g filter="url(#${u("lift")})">${torn}</g>` : ""}
+    <path d="M${CX - POND} ${HORIZON} A${POND} ${POND} 0 0 1 ${CX + POND} ${HORIZON}Z" fill="url(#${u("pond")})"/>
+    <path d="M${CX - POND} ${HORIZON} A${POND} ${POND} 0 0 1 ${CX + POND} ${HORIZON}" fill="none" stroke="#03080C" stroke-opacity="0.6" stroke-width="2.4" transform="translate(0 1.2)"/>
+    <path d="M${CX - POND} ${HORIZON} A${POND} ${POND} 0 0 1 ${CX + POND} ${HORIZON}" fill="none" stroke="#C9A04A" stroke-width="0.8"/>
+    <circle cx="${moon.x}" cy="${moon.y}" r="${detailed ? 5 : 6.5}" fill="url(#${u("moon")})" filter="url(#${u("lift")})"/>
+    ${hill("M0 80 C22 72 40 79 60 77 C82 75 100 70 120 74 V120 H0Z", paint("url(#deep-waves)"), "#0E2234", 2.4)}
+    ${hill("M0 90 C24 84 44 92 66 88 C86 84 104 87 120 84 V120 H0Z", paint("url(#waves)"), "#183A55", 2.4)}
+    ${hill("M58 120 C63 101 74 95 88 97 C99 99 105 106 109 120Z", paint("url(#leaves)"), "#7E2214", 2.2)}
+    ${hill("M0 111 C30 107 60 112 90 109 C104 107 112 109 120 108 V120 H0Z", "#8FA58C", "#55684F", 2)}
+    <ellipse cx="${CX + 2}" cy="${HORIZON + 5.5}" rx="9" ry="2.4" fill="#050C12" opacity="0.5"/>
+    <circle cx="${CX}" cy="${HORIZON - 3}" r="${detailed ? 9 : 11}" fill="url(#${u("sphere")})" filter="url(#${u("lift")})"/>
+    <ellipse cx="${CX - 3}" cy="${HORIZON - 7}" rx="3" ry="1.9" fill="#FFFFFF" opacity="0.55"/>
   </g>`;
 }

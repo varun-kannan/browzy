@@ -4,7 +4,9 @@
   let { size = 36 }: { size?: number } = $props();
   const id = `logo-${Math.random().toString(36).slice(2)}`;
   // A fixed string from logo.ts with no outside input, so {@html} is safe.
-  const markup = logoMarkup(id);
+  // Below about 48px the paper patterns turn to noise, so they become plain
+  // colours.
+  let markup = $derived(logoMarkup(id, size >= 48));
 </script>
 
 <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-label="Browzy">

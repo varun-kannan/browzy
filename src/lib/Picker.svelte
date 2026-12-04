@@ -187,13 +187,13 @@
     } else if (digit && !mod) {
       const index = Number(digit[1]) - 1;
       if (index < browsers.length) selected = index;
-    } else if (event.key === "ArrowLeft") {
-      moveBrowser(-1);
-    } else if (event.key === "ArrowRight") {
-      moveBrowser(1);
     } else if (event.key === "ArrowUp") {
-      moveProfile(-1);
+      moveBrowser(-1);
     } else if (event.key === "ArrowDown") {
+      moveBrowser(1);
+    } else if (event.key === "ArrowLeft") {
+      moveProfile(-1);
+    } else if (event.key === "ArrowRight") {
       moveProfile(1);
     } else if (event.key === "Enter") {
       open(current, profile, event.shiftKey);
@@ -306,8 +306,8 @@
       <span>{host}</span>
     </div>
     <div class="legend bottom">
-      <span>←→ browser</span>
-      <span>↑↓ profile · esc</span>
+      <span>↑↓ browser</span>
+      <span>←→ profile · esc</span>
     </div>
 
     {#each discs as disc, i (disc.browser.id)}

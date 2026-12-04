@@ -74,6 +74,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" 
       <circle cx="${C.x}" cy="${C.y}" r="68" stroke-dasharray="2 4"/>
     </g>
     <line x1="${C.x}" y1="${C.y}" x2="120" y2="${C.y}" stroke="#EDE7D2" stroke-width="0.6" stroke-dasharray="2 3"/>
+    <line x1="${C.x}" y1="${C.y}" x2="81.2" y2="34.3" stroke="#EDE7D2" stroke-width="0.6" stroke-dasharray="2 3"/>
     <circle cx="82" cy="${C.y}" r="2.2" fill="#C9A04A"/>
     <ellipse cx="${C.x + 3}" cy="${C.y + 14}" rx="13" ry="3.5" fill="#0B1A10" opacity="0.45"/>
     <g filter="url(#lift)">

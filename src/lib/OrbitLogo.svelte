@@ -64,6 +64,8 @@
         <circle cx={C.x} cy={C.y} r="68" stroke-dasharray="2 4" />
       </g>
       <line x1={C.x} y1={C.y} x2="120" y2={C.y} stroke="#EDE7D2" stroke-width="0.8" stroke-dasharray="2 3" />
+      <!-- A second guide out to the moon, stopping at its edge. -->
+      <line x1={C.x} y1={C.y} x2="81.2" y2="34.3" stroke="#EDE7D2" stroke-width="0.8" stroke-dasharray="2 3" />
       <circle cx="82" cy={C.y} r="2.5" fill="#C9A04A" />
     {:else}
       <circle cx={C.x} cy={C.y} r="62" fill="none" stroke="#C9A04A" stroke-width="4" />

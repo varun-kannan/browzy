@@ -4,8 +4,8 @@
   let { size = 36 }: { size?: number } = $props();
   const id = `logo-${Math.random().toString(36).slice(2)}`;
   // A fixed string from logo.ts with no outside input, so {@html} is safe.
-  // Below about 48px the paper patterns turn to noise, so they become plain
-  // colours.
+  // Below about 48px the dotted orbits and grain turn to noise, so small
+  // logos leave them out.
   let markup = $derived(logoMarkup(id, size >= 48));
 </script>
 

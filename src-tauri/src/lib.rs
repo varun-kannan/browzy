@@ -335,6 +335,13 @@ mod desktop {
                 "quit" => app.exit(0),
                 _ => {}
             });
+        // The macOS menu bar wants a one-colour template it can tint for a
+        // light or dark bar; other trays show the full-colour app icon.
+        #[cfg(target_os = "macos")]
+        {
+            builder = builder.icon_templated(tauri::include_image!("icons/tray.png"));
+        }
+        #[cfg(not(target_os = "macos"))]
         if let Some(icon) = app.default_window_icon() {
             builder = builder.icon(icon.clone());
         }

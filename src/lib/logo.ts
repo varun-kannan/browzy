@@ -1,146 +1,84 @@
-// The Browzy mark in a 120 unit box. A link, the ivory sphere, sits inside
-// a tilted gold orbit; three browsers ride the orbit and one, the red one,
-// is picked with a gold halo, the way the picker works. The orbit passes
-// behind the sphere and in front of it, so the mark reads as a small 3D
-// scene. Shared by the in-app logo and the icon script. The markup is a
-// fixed string with no outside input; `id` only keeps ids unique on a page.
+// The Browzy logo in a 120 unit box: the ribbon mark (a PNG) on a dark teal
+// tile dressed with the home header's textures: paper grain, a gold orbit
+// with the red moon, and the two bands of wave scales. Filters give the
+// ribbon its paper grain, light along its folds and a shadow on the tile, so
+// it reads as cut paper standing off the surface. Shared by the sidebar logo
+// and the icon script. `href` is the mark's URL or a data URI; the markup is
+// otherwise a fixed string, and `id` only keeps ids unique on a page.
 
-const C = { x: 60, y: 61 };
-const TILT = -16;
-const ORBITS = [
-  { rx: 31, ry: 14 },
-  { rx: 46, ry: 22 },
-];
-
-const round = (n: number) => Math.round(n * 100) / 100;
-
-/** A point on an orbit at parameter `t` degrees; t in (0, 180) is the near half. */
-function onOrbit(o: { rx: number; ry: number }, t: number) {
-  const a = (t * Math.PI) / 180;
-  const k = (TILT * Math.PI) / 180;
-  const x = o.rx * Math.cos(a);
-  const y = o.ry * Math.sin(a);
-  return { x: round(C.x + x * Math.cos(k) - y * Math.sin(k)), y: round(C.y + x * Math.sin(k) + y * Math.cos(k)) };
-}
-
-/** The near half of an orbit as a path. */
-function nearHalf(o: { rx: number; ry: number }): string {
-  const a = onOrbit(o, 0);
-  const b = onOrbit(o, 180);
-  return `M${a.x} ${a.y} A${o.rx} ${o.ry} ${TILT} 0 1 ${b.x} ${b.y}`;
-}
-
-/** A whole orbit as a path, drawn first so the near half lies over it without seams. */
-function whole(o: { rx: number; ry: number }): string {
-  const a = onOrbit(o, 0);
-  const b = onOrbit(o, 180);
-  return `M${a.x} ${a.y} A${o.rx} ${o.ry} ${TILT} 0 1 ${b.x} ${b.y} A${o.rx} ${o.ry} ${TILT} 0 1 ${a.x} ${a.y}Z`;
-}
-
-type Ball = { x: number; y: number; r: number; paint: string };
+/** Where the mark sits: a little right of centre and high, as in the artwork. */
+const MARK = { x: 7.3, y: 1.2, size: 109.2 };
 
 /**
- * `detailed` adds the grain, the inner orbit and the far browsers' fine
- * shading. Below about 48px those turn to noise, so small logos keep the
- * outer orbit, bigger balls and a gold edge that lifts them off the navy
- * sidebar.
+ * `detailed` adds the grain, the wave scales and the light on the ribbon.
+ * Below about 48px those turn to noise, so small logos keep flat wave bands
+ * and the shadow.
  */
-export function logoMarkup(id: string, detailed = true): string {
+export function logoMarkup(id: string, href: string, detailed = true): string {
   const u = (name: string) => `${id}-${name}`;
-  const outer = ORBITS[1];
-  const scale = detailed ? 1 : 1.25;
+  const front = "M-4 101 C18 94 38 106 62 100 S100 92 124 98 V124 H-4Z";
+  const back = "M-4 92 C20 84 44 95 66 89 S104 82 124 88 V124 H-4Z";
 
-  // A lit ball: shaded body, light bouncing back from the navy below, and
-  // a soft highlight up and to the left.
-  const ball = (b: Ball) =>
-    `<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="url(#${u(b.paint)})" filter="url(#${u("lift")})"/>` +
-    `<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="url(#${u("rim")})"/>` +
-    `<ellipse cx="${round(b.x - b.r * 0.34)}" cy="${round(b.y - b.r * 0.4)}" rx="${round(b.r * 0.34)}" ry="${round(b.r * 0.22)}" fill="url(#${u("spec")})"/>`;
-
-  // A gold band seen edge-on: a dark underside, the gilt face, and a thin
-  // catch of light along its top edge. The far half sits back in shadow.
-  const band = (d: string, width: number, far: boolean) =>
-    `<g opacity="${far ? 0.7 : 1}">` +
-    `<path d="${d}" stroke="#5E4414" stroke-width="${width + 1.2}" transform="translate(0 1.2)"/>` +
-    `<path d="${d}" stroke="url(#${u("gold")})" stroke-width="${width}"/>` +
-    `<path d="${d}" stroke="#FFF3CF" stroke-opacity="0.65" stroke-width="${round(width * 0.25)}" transform="translate(0 ${round(-width * 0.28)})"/>` +
-    `</g>`;
-  const orbits = detailed ? ORBITS : [outer];
-  const width = detailed ? 2.4 : 3.4;
-
-  // Browsers on the outer orbit: two at the back, smaller with distance,
-  // and the picked one at the front.
-  const back = [
-    { t: 200, r: 5.6, paint: "ocean" },
-    { t: 285, r: 4.8, paint: "sage" },
-  ].map(({ t, r, paint }) => ({ ...onOrbit(outer, t), r: round(r * scale), paint }));
-  const picked = { ...onOrbit(outer, 52), r: round(9.5 * scale), paint: "red" };
-  const sphere = { ...C, y: C.y - 1, r: round(18 * (detailed ? 1 : 1.1)), paint: "ivory" };
-
-  const halo = picked.r + 3.2;
-  const contact = (b: Ball, spread: number) =>
-    `<ellipse cx="${b.x + 1}" cy="${round(b.y + b.r + 2.5)}" rx="${round(b.r * spread)}" ry="${round(b.r * 0.22)}" fill="#02070B" opacity="0.55" filter="url(#${u("soft")})"/>`;
+  // The header's wave scales, drawn at a third of their size.
+  const scales = (name: string, fill: string, line: string, rings: number[]) =>
+    `<pattern id="${u(name)}" width="28" height="14" patternUnits="userSpaceOnUse" patternTransform="scale(0.32)">` +
+    `<rect width="28" height="14" fill="${fill}"/><g fill="none" stroke="${line}" stroke-width="0.9">` +
+    rings.map((r) => `<path d="M${14 - r} 14 A${r} ${r} 0 0 1 ${14 + r} 14"/>`).join("") +
+    `<path d="M-14 7 A14 14 0 0 1 14 7"/><path d="M14 7 A14 14 0 0 1 42 7"/></g></pattern>`;
 
   return `
   <defs>
-    <radialGradient id="${u("tile")}" cx="38%" cy="30%" r="85%">
-      <stop offset="0" stop-color="#26496A"/><stop offset="0.5" stop-color="#16304A"/><stop offset="1" stop-color="#091520"/>
+    <radialGradient id="${u("tile")}" cx="40%" cy="30%" r="82%">
+      <stop offset="0" stop-color="#143A44"/><stop offset="0.6" stop-color="#0D2A31"/><stop offset="1" stop-color="#071C21"/>
     </radialGradient>
     <linearGradient id="${u("bevel")}" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0.45"/>
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="0.5"/>
     </linearGradient>
-    <linearGradient id="${u("gold")}" gradientUnits="userSpaceOnUse" x1="0" y1="${C.y - 24}" x2="0" y2="${C.y + 24}">
-      <stop offset="0" stop-color="#F3DA92"/><stop offset="0.45" stop-color="#C9A04A"/><stop offset="1" stop-color="#8C6A24"/>
-    </linearGradient>
-    <radialGradient id="${u("ivory")}" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#FFFDF6"/><stop offset="0.55" stop-color="#EDE6D0"/><stop offset="1" stop-color="#9A8D69"/>
+    <radialGradient id="${u("moon")}" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#F06A4E"/><stop offset="1" stop-color="#A92F1C"/>
     </radialGradient>
-    <radialGradient id="${u("red")}" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#FF9A7E"/><stop offset="0.5" stop-color="#D9412B"/><stop offset="1" stop-color="#7E2214"/>
-    </radialGradient>
-    <radialGradient id="${u("ocean")}" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#8DB6D6"/><stop offset="0.55" stop-color="#2D5F86"/><stop offset="1" stop-color="#132A3B"/>
-    </radialGradient>
-    <radialGradient id="${u("sage")}" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#D2DFC9"/><stop offset="0.55" stop-color="#8FA58C"/><stop offset="1" stop-color="#3F5039"/>
-    </radialGradient>
-    <radialGradient id="${u("rim")}" cx="68%" cy="78%" r="55%">
-      <stop offset="0.55" stop-color="#9EC3E6" stop-opacity="0"/><stop offset="1" stop-color="#9EC3E6" stop-opacity="0.35"/>
-    </radialGradient>
-    <radialGradient id="${u("spec")}">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="${u("glow")}">
-      <stop offset="0.45" stop-color="#E8823A" stop-opacity="0.55"/><stop offset="1" stop-color="#E8823A" stop-opacity="0"/>
-    </radialGradient>
+    ${scales("deep", "#1C3F5C", "#3E6E94", [14, 7])}
+    ${scales("waves", "#2D5F86", "#C9A04A", [14, 9, 4])}
     <clipPath id="${u("clip")}"><rect width="120" height="120" rx="27"/></clipPath>
-    <filter id="${u("lift")}" x="-40%" y="-40%" width="180%" height="190%">
-      <feDropShadow dx="0.6" dy="2.4" stdDeviation="1.8" flood-color="#02070B" flood-opacity="0.6"/>
-    </filter>
-    <filter id="${u("soft")}" x="-50%" y="-200%" width="200%" height="500%">
-      <feGaussianBlur stdDeviation="1.4"/>
-    </filter>
     <filter id="${u("grain")}" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" stitchTiles="stitch"/>
-      <feColorMatrix type="matrix" values="0 0 0 0 0.9  0 0 0 0 0.85  0 0 0 0 0.7  0 0 0 0.08 0"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.95" numOctaves="3" seed="4" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.75  0 0 0 0 0.8  0 0 0 0 0.75  0 0 0 0.09 0"/>
+    </filter>
+    <filter id="${u("lift")}" x="-20%" y="-30%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="1.6" stdDeviation="1.4" flood-color="#030C10" flood-opacity="0.55"/>
+    </filter>
+    <filter id="${u("paper")}" x="-15%" y="-15%" width="135%" height="140%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="${detailed ? 0.9 : 1.2}" result="height"/>
+      ${
+        detailed
+          ? `<feSpecularLighting in="height" surfaceScale="2.4" specularConstant="0.55" specularExponent="18" lighting-color="#FFF8E6" result="shine">
+        <feDistantLight azimuth="235" elevation="48"/>
+      </feSpecularLighting>
+      <feComposite in="shine" in2="SourceAlpha" operator="in" result="shine-in"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="11" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.2  0 0 0 0.2 0" result="tint"/>
+      <feComposite in="tint" in2="SourceAlpha" operator="in" result="fibres"/>`
+          : ""
+      }
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2.6" result="blur"/>
+      <feOffset in="blur" dx="2" dy="3.6" result="drop"/>
+      <feFlood flood-color="#020A0D" flood-opacity="0.7"/>
+      <feComposite in2="drop" operator="in" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/>
+        ${detailed ? `<feMergeNode in="fibres"/><feMergeNode in="shine-in"/>` : ""}
+      </feMerge>
     </filter>
   </defs>
   <g clip-path="url(#${u("clip")})">
     <rect width="120" height="120" fill="url(#${u("tile")})"/>
     ${detailed ? `<rect width="120" height="120" filter="url(#${u("grain")})"/>` : ""}
-    <g transform="translate(60 60) scale(${detailed ? 1.1 : 1.16}) translate(-60 -60)">
-    <g fill="none" stroke-linecap="round">${orbits.map((o) => band(whole(o), width, true)).join("")}</g>
-    ${back.map(ball).join("")}
-    ${contact(sphere, 0.8)}
-    ${ball(sphere)}
-    <g fill="none" stroke-linecap="round">${orbits.map((o) => band(nearHalf(o), width, false)).join("")}</g>
-    <circle cx="${picked.x}" cy="${picked.y}" r="${round(halo + 4)}" fill="url(#${u("glow")})"/>
-    <circle cx="${picked.x}" cy="${picked.y}" r="${round(halo)}" fill="none" stroke="#F3DA92" stroke-width="${detailed ? 1.3 : 1.8}" filter="url(#${u("lift")})"/>
-    ${ball(picked)}
-    </g>
+    <path d="M16 70 A50 50 0 0 1 112 52" fill="none" stroke="#C9A04A" stroke-width="${detailed ? 0.7 : 1.2}" opacity="0.85"/>
+    ${detailed ? `<path d="M22 76 A44 44 0 0 1 106 58" fill="none" stroke="#EDE7D2" stroke-width="0.5" opacity="0.45"/>` : ""}
+    <circle cx="101" cy="25" r="${detailed ? 4.6 : 6}" fill="url(#${u("moon")})" filter="url(#${u("lift")})"/>
+    <path d="${back}" fill="${detailed ? `url(#${u("deep")})` : "#1C3F5C"}" filter="url(#${u("lift")})"/>
+    <path d="${front}" fill="${detailed ? `url(#${u("waves")})` : "#2D5F86"}" filter="url(#${u("lift")})"/>
+    <image x="${MARK.x}" y="${MARK.y}" width="${MARK.size}" height="${MARK.size}" href="${href}" filter="url(#${u("paper")})"/>
     <rect x="1" y="1" width="118" height="118" rx="26" fill="none" stroke="url(#${u("bevel")})" stroke-width="2"/>
-    ${detailed ? "" : `<rect x="1.5" y="1.5" width="117" height="117" rx="25.5" fill="none" stroke="#C9A04A" stroke-opacity="0.6" stroke-width="3"/>`}
   </g>`;
 }

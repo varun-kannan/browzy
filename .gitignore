@@ -8,3 +8,9 @@ node_modules
 !.env.example
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# fieldbook: generated, derivable from the markdown, rebuilt on demand.
+# Committing it would conflict on every merge.
+.harness/memory/index.json
+.harness/memory/.state.json
+.harness/memory/sources.json

@@ -15,7 +15,7 @@ use std::sync::Mutex;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use tauri::RunEvent;
 #[cfg(desktop)]
-use tauri::{PhysicalPosition, WebviewWindow};
+use tauri::{LogicalPosition, PhysicalPosition, PhysicalSize, WebviewWindow};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 #[cfg(desktop)]
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -68,26 +68,61 @@ fn show_home(app: &AppHandle) {
 }
 
 /// Moves the picker to the pointer and says whether it opens mirrored.
+///
+/// Windows reports the pointer, monitors and window positions in one physical
+/// pixel space. On macOS and Linux (X11) the maths runs in points instead
+/// (see `place::in_points`) and the window is moved by a logical position,
+/// which goes through as points. A physical one would be divided by the
+/// window's current scale, which is wrong when the window last sat on a
+/// display with a different scale.
 #[cfg(desktop)]
 fn place_at_cursor(app: &AppHandle, window: &WebviewWindow) -> bool {
     let Ok(cursor) = app.cursor_position() else {
         let _ = window.center();
         return false;
     };
-    let monitor = app.monitor_from_point(cursor.x, cursor.y).ok().flatten();
-    let scale = monitor.as_ref().map_or(1.0, |m| m.scale_factor());
-    let area = monitor.as_ref().map(|m| {
-        let work = m.work_area();
-        let (left, top) = (f64::from(work.position.x), f64::from(work.position.y));
+    let to_area = |position: PhysicalPosition<i32>, size: PhysicalSize<u32>| {
+        let (left, top) = (f64::from(position.x), f64::from(position.y));
         place::Area {
             left,
             top,
-            right: left + f64::from(work.size.width),
-            bottom: top + f64::from(work.size.height),
+            right: left + f64::from(size.width),
+            bottom: top + f64::from(size.height),
         }
-    });
-    let spot = place::picker_origin((cursor.x, cursor.y), scale, area.as_ref());
-    let _ = window.set_position(PhysicalPosition::new(spot.x.round() as i32, spot.y.round() as i32));
+    };
+    let screens: Vec<place::Screen> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| place::Screen {
+            frame: to_area(*m.position(), *m.size()),
+            work: to_area(m.work_area().position, m.work_area().size),
+            scale: m.scale_factor(),
+        })
+        .collect();
+    let in_points = !cfg!(windows);
+    let (cursor, screens) = if in_points {
+        // GDK may report no primary display; X11 has one global scale then.
+        let primary = app
+            .primary_monitor()
+            .ok()
+            .flatten()
+            .map(|m| m.scale_factor())
+            .or_else(|| screens.first().map(|s| s.scale))
+            .unwrap_or(1.0);
+        place::in_points((cursor.x, cursor.y), primary, screens)
+    } else {
+        ((cursor.x, cursor.y), screens)
+    };
+    let screen = place::screen_at(cursor, &screens);
+    let scale = screen.map_or(1.0, |s| s.scale);
+    let spot = place::picker_origin(cursor, scale, screen.map(|s| &s.work));
+    let (x, y) = (spot.x.round(), spot.y.round());
+    let _ = if in_points {
+        window.set_position(LogicalPosition::new(x, y))
+    } else {
+        window.set_position(PhysicalPosition::new(x as i32, y as i32))
+    };
     spot.flipped
 }
 
@@ -377,13 +412,19 @@ fn set_login_item(app: AppHandle, enabled: bool) -> Result<(), String> {
 pub fn run() {
     let mut builder = tauri::Builder::default();
     // Must come first: a second copy started for a link hands it over here
-    // and exits. The deep-link feature turns that link into an open-url event.
+    // and exits. On Linux the deep-link feature turns that link into an
+    // open-url event; Windows handles it in the callback.
     #[cfg(any(windows, target_os = "linux"))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            let has_link = argv.iter().skip(1).any(|arg| link::validate(arg).is_ok());
-            if !has_link {
+            let links = link::in_args(argv.into_iter());
+            if links.is_empty() {
                 show_home(app);
+            }
+            // tauri.windows.conf.json lists no deep-link schemes, so nothing else picks these up.
+            #[cfg(windows)]
+            for url in links {
+                handle_link(app, &url);
             }
         }));
     }
@@ -426,14 +467,16 @@ pub fn run() {
             #[cfg(desktop)]
             {
                 let quiet = std::env::args().any(|arg| arg == desktop::HIDDEN_ARG);
-                match app.deep_link().get_current()? {
-                    Some(urls) if !urls.is_empty() => {
-                        for url in urls {
-                            handle_link(&handle, url.as_str());
-                        }
-                    }
-                    _ if !quiet => show_home(&handle),
-                    _ => {}
+                #[cfg_attr(not(windows), allow(unused_mut))]
+                let mut urls: Vec<String> =
+                    app.deep_link().get_current()?.unwrap_or_default().into_iter().map(String::from).collect();
+                #[cfg(windows)]
+                urls.extend(link::in_args(std::env::args()));
+                if urls.is_empty() && !quiet {
+                    show_home(&handle);
+                }
+                for url in urls {
+                    handle_link(&handle, &url);
                 }
                 let listener = handle.clone();
                 app.deep_link().on_open_url(move |event| {

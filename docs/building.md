@@ -90,4 +90,32 @@ For a device, open `src-tauri/gen/apple/browzy.xcodeproj` in Xcode, choose your 
 
 ## CI
 
-`.github/workflows/ci.yml` checks the front end and runs the Rust tests on macOS, Windows and Linux, then builds a debug Android APK and an iOS simulator app. Actions are pinned to commit SHAs.
+`.github/workflows/ci.yml` checks the front end and runs the Rust tests on macOS, Windows and Linux. It also builds installers on each of those, a debug Android APK and an iOS simulator app, and attaches them to the run as artifacts. Actions are pinned to commit SHAs.
+
+| Artifact | Contents |
+|---|---|
+| `browzy-macOS` | A universal DMG for Apple Silicon and Intel Macs |
+| `browzy-Windows` | An MSI and an NSIS setup `.exe` |
+| `browzy-Linux` | `.deb`, `.rpm` and `.AppImage` packages |
+| `browzy-android-debug` | A debug APK for 64-bit ARM phones |
+| `browzy-ios-simulator.tar.gz` | `Browzy.app` for the iOS simulator on Apple Silicon Macs |
+
+The desktop installers are not code-signed, and the debug APK carries only Android's debug key. macOS refuses to open an unsigned app that was downloaded, so after copying it to `/Applications` clear the quarantine flag:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Browzy.app
+```
+
+Windows SmartScreen shows a warning for the unsigned installers; choose "More info", then "Run anyway".
+
+Downloaded artifacts lose the executable bit, so mark the AppImage runnable before starting it:
+
+```bash
+chmod +x Browzy_*.AppImage
+```
+
+To run the simulator app, unpack it and install it on a booted simulator:
+
+```bash
+tar -xzf browzy-ios-simulator.tar.gz && xcrun simctl install booted Browzy.app
+```

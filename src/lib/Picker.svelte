@@ -2,9 +2,10 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
+  import { LogicalPosition } from "@tauri-apps/api/dpi";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import BrowserIcon from "$lib/BrowserIcon.svelte";
-  import { IS_MAC, MOD_LABEL, type Browser, type Pick, type Profile } from "$lib/types";
+  import { IS_LINUX, IS_MAC, MOD_LABEL, type Browser, type Pick, type Profile } from "$lib/types";
   import { PAPERS, PAPER_CHIPS_FAR, PAPER_CHIPS_NEAR, chips, relief, stack } from "$lib/relief";
 
   // The pointer sits on the sphere; keep in step with ARC_CENTER in
@@ -53,6 +54,14 @@
 
   let url = $state<string | null>(null);
   let flipped = $state(false);
+  // Moving the window by its card. macOS and Windows hand the move to the
+  // system, which keeps focus on the picker. On Linux an X11 window manager
+  // may take focus for a move it runs, which would read as "clicked
+  // elsewhere" and close the picker, so there the picker moves itself: the
+  // card holds the pointer and the window follows it. Wayland compositors
+  // ignore the new position: the calls are still sent while dragging, but
+  // have no effect and the picker stays put.
+  let press: { x: number; y: number; origin: LogicalPosition | null } | null = null;
   let browsers = $state<Browser[]>([]);
   let selected = $state(0);
   let profileChoice = $state<Record<string, number>>({});
@@ -121,6 +130,7 @@
     flipped = next?.flipped ?? false;
     remember = false;
     copied = false;
+    press = null;
     error = "";
     selected = 0;
     if (next) refreshBrowsers();
@@ -171,6 +181,32 @@
     } catch (e) {
       error = String(e);
     }
+  }
+
+  async function onCardDown(event: PointerEvent) {
+    const target = event.target;
+    if (event.button !== 0 || !(target instanceof Element) || target.closest("button")) return;
+    const win = getCurrentWindow();
+    try {
+      if (!IS_LINUX) return await win.startDragging();
+      if (event.currentTarget instanceof Element) event.currentTarget.setPointerCapture(event.pointerId);
+      const current: NonNullable<typeof press> = { x: event.screenX, y: event.screenY, origin: null };
+      press = current;
+      const [position, scale] = await Promise.all([win.outerPosition(), win.scaleFactor()]);
+      current.origin = position.toLogical(scale);
+    } catch (e) {
+      press = null;
+      error = String(e);
+    }
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    if (!press?.origin || event.buttons === 0) return;
+    const x = press.origin.x + event.screenX - press.x;
+    const y = press.origin.y + event.screenY - press.y;
+    getCurrentWindow()
+      .setPosition(new LogicalPosition(x, y))
+      .catch((e) => (error = String(e)));
   }
 
   function onKey(event: KeyboardEvent) {
@@ -228,7 +264,16 @@
 <svelte:window onkeydown={onKey} />
 
 {#if url}
-  <div class="card" class:flipped style="width: {WIDTH}px; height: {HEIGHT}px">
+  <div
+    class="card"
+    class:flipped
+    style="width: {WIDTH}px; height: {HEIGHT}px"
+    onpointerdown={onCardDown}
+    onpointermove={onPointerMove}
+    onpointerup={() => (press = null)}
+    onpointercancel={() => (press = null)}
+    role="presentation"
+  >
     <svg class="layer" width={WIDTH} height={HEIGHT} aria-hidden="true">
       <defs>
         <radialGradient id="pond" gradientUnits="userSpaceOnUse" cx={CENTER.x} cy={CENTER.y} r={POND_RADIUS}>

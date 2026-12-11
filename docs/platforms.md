@@ -16,7 +16,7 @@ Browsers are the ones registered under `StartMenuInternet` in the registry. Icon
 
 **Set as default** registers Browzy as a browser (capabilities and URL associations) and opens Settings > Default apps, where you pick Browzy for HTTP and HTTPS. Windows does not let apps set this themselves.
 
-Only one copy of Browzy runs. When Windows starts a second copy for a link, the single-instance plugin hands the link to the first copy and the second exits.
+Only one copy of Browzy runs. When Windows starts a second copy for a link, the single-instance plugin hands the link to the first copy and the second exits. Browzy reads links from its own command line on Windows, so `tauri.windows.conf.json` lists no deep-link schemes. With schemes listed, Tauri's MSI and NSIS installers would overwrite the system-wide `http` and `https` classes, and uninstalling would delete them. Browzy registers itself for the current user each time it starts instead, and Windows routes links to it only after you pick it in Default apps.
 
 ## Linux
 

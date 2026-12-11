@@ -6,7 +6,7 @@ Browzy is a Tauri 2 app. The window contents are a SvelteKit page (`src/`), and 
 
 The operating system hands Browzy a link because Browzy is registered as the default browser.
 
-- On macOS, Windows and Linux the deep-link plugin delivers it, either at launch or to the running copy. On Windows and Linux the single-instance plugin forwards links from a second copy to the first.
+- On macOS and Linux the deep-link plugin delivers it, either at launch or to the running copy. On Windows Browzy reads it from the command line itself (see [platforms.md](platforms.md#windows)). On Windows and Linux the single-instance plugin forwards links from a second copy to the first.
 - On Android the link comes in as a `VIEW` intent. The Kotlin plugin queues it until the Rust side has registered its handler, then passes it through a Tauri channel.
 - On iOS it arrives as `RunEvent::Opened`.
 

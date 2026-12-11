@@ -28,4 +28,5 @@ export const IS_MOBILE = IS_IOS || IS_ANDROID;
 /** macOS uses ⌘ for shortcuts; Windows and Linux use Ctrl. iOS agents also
  * say "Mac OS X", so they are ruled out. */
 export const IS_MAC = /Mac/.test(AGENT) && !IS_IOS;
+export const IS_LINUX = /Linux/.test(AGENT) && !IS_ANDROID;
 export const MOD_LABEL = IS_MAC ? "⌘" : "Ctrl+";

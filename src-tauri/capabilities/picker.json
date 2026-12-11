@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "picker",
+  "description": "Desktop picker only: moves its own window while dragged on Linux",
+  "platforms": [
+    "linux"
+  ],
+  "windows": [
+    "picker"
+  ],
+  "permissions": [
+    "core:window:allow-set-position"
+  ]
+}

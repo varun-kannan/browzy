@@ -17,6 +17,18 @@ pub fn validate(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
+/// Links `validate` accepts (web links and local pages) among a process's
+/// arguments, skipping the program name. Linux uses them only to decide
+/// whether to show Home. On Windows Browzy opens them itself:
+/// tauri.windows.conf.json lists no deep-link schemes, because Tauri's
+/// installers would otherwise overwrite the system-wide http and https
+/// classes. Links reach the app through the per-user ProgID that
+/// `platform::setup` registers.
+#[cfg(any(windows, target_os = "linux", test))]
+pub fn in_args(args: impl Iterator<Item = String>) -> Vec<String> {
+    args.skip(1).filter(|arg| validate(arg).is_ok()).collect()
+}
+
 fn is_local_page(url: &Url) -> bool {
     let local = url.host_str().is_none_or(|h| h.is_empty() || h == "localhost");
     let path = url.path().to_ascii_lowercase();
@@ -26,6 +38,22 @@ fn is_local_page(url: &Url) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn args(list: &[&str]) -> impl Iterator<Item = String> {
+        list.iter().map(|s| s.to_string()).collect::<Vec<_>>().into_iter()
+    }
+
+    #[test]
+    fn finds_links_after_the_program_name() {
+        let found = in_args(args(&["C:\\Browzy\\browzy.exe", "https://example.com/a"]));
+        assert_eq!(found, ["https://example.com/a"]);
+    }
+
+    #[test]
+    fn skips_the_program_name_flags_and_other_schemes() {
+        assert!(in_args(args(&["https://example.com", "--hidden", "javascript:alert(1)", "mailto:a@b.c"])).is_empty());
+        assert!(in_args(args(&[])).is_empty());
+    }
 
     #[test]
     fn accepts_http_and_https() {
